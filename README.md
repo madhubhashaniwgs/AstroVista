@@ -1,1 +1,1 @@
-# Orbit - Space & Science Discovery App
+# AstroVista - Space & Science Discovery App
