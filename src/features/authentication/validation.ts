@@ -27,6 +27,38 @@ export const EMPTY_REGISTER_FORM: RegisterFormValues = {
 
 export const MIN_PASSWORD_LENGTH = 8;
 
+export interface LoginFormValues {
+  username: string;
+  password: string;
+}
+
+export type LoginFormField = keyof LoginFormValues;
+export type LoginFormErrors = Partial<Record<LoginFormField, string>>;
+
+export const EMPTY_LOGIN_FORM: LoginFormValues = {
+  username: '',
+  password: '',
+};
+
+const LOGIN_REQUIRED_LABELS: Record<LoginFormField, string> = {
+  username: 'Username',
+  password: 'Password',
+};
+
+export function validateLoginForm(
+  values: LoginFormValues,
+): LoginFormErrors {
+  const errors: LoginFormErrors = {};
+
+  (Object.keys(LOGIN_REQUIRED_LABELS) as LoginFormField[]).forEach(field => {
+    if (isBlank(values[field])) {
+      errors[field] = `${LOGIN_REQUIRED_LABELS[field]} is required.`;
+    }
+  });
+
+  return errors;
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const REQUIRED_LABELS: Record<RegisterFormField, string> = {

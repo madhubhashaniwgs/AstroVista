@@ -12,8 +12,8 @@ import {
   DetailsScreen,
   FavouritesScreen,
   HomeScreen,
-  LoginScreen,
 } from './PlaceholderScreens';
+import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
 import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
