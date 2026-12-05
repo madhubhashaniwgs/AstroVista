@@ -1,6 +1,7 @@
 import type {
   ApiErrorResponse,
   AuthApiErrorCode,
+  AuthenticatedUser,
   LoginRequest,
   LoginResponse,
   RegisterRequest,
@@ -27,20 +28,34 @@ export class AuthApiError extends Error {
   }
 }
 
-async function postJson<TResponse>(
+interface ApiRequestOptions {
+  method: 'GET' | 'POST';
+  body?: unknown;
+  accessToken?: string;
+  invalidCredentialsOnAuthError?: boolean;
+}
+
+async function requestJson<TResponse>(
   path: string,
-  body: unknown,
-  options?: { invalidCredentialsOnAuthError?: boolean },
+  options: ApiRequestOptions,
 ): Promise<TResponse> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
+
   let response: Response;
   try {
     response = await fetch(`${DUMMYJSON_BASE_URL}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      method: options.method,
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     });
   } catch (error) {
@@ -73,11 +88,12 @@ async function postJson<TResponse>(
     const apiError = data as ApiErrorResponse;
     const serverMessage = apiError.message ?? apiError.error;
 
-    // DummyJSON returns 400/401 with "Invalid credentials" for bad logins.
-    // Only the login endpoint may produce invalid_credentials; other
-    // endpoints (e.g. registration) surface these as generic http_error.
+    // DummyJSON returns 400/401 with "Invalid credentials" for bad logins
+    // and 401 "Invalid/Expired Token!" for bad bearer tokens. Only opted-in
+    // endpoints may produce invalid_credentials; others surface these as
+    // generic http_error.
     if (
-      options?.invalidCredentialsOnAuthError &&
+      options.invalidCredentialsOnAuthError &&
       (response.status === 401 || response.status === 400)
     ) {
       throw new AuthApiError(
@@ -97,6 +113,18 @@ async function postJson<TResponse>(
   return data as TResponse;
 }
 
+async function postJson<TResponse>(
+  path: string,
+  body: unknown,
+  options?: { invalidCredentialsOnAuthError?: boolean },
+): Promise<TResponse> {
+  return requestJson<TResponse>(path, {
+    method: 'POST',
+    body,
+    invalidCredentialsOnAuthError: options?.invalidCredentialsOnAuthError,
+  });
+}
+
 /**
  * Authenticates against DummyJSON's demo login endpoint.
  * On success returns the demo user profile plus access/refresh tokens.
@@ -107,6 +135,23 @@ export async function login(
   credentials: LoginRequest,
 ): Promise<LoginResponse> {
   return postJson<LoginResponse>('/auth/login', credentials, {
+    invalidCredentialsOnAuthError: true,
+  });
+}
+
+/**
+ * Fetches the profile for a bearer token via GET /auth/me.
+ * Throws AuthApiError with code 'invalid_credentials' on 400/401
+ * (invalid or expired token), 'http_error' on other HTTP failures,
+ * 'network_error' on connectivity issues, and 'invalid_response' on
+ * unparseable bodies.
+ */
+export async function getCurrentUser(
+  accessToken: string,
+): Promise<AuthenticatedUser> {
+  return requestJson<AuthenticatedUser>('/auth/me', {
+    method: 'GET',
+    accessToken,
     invalidCredentialsOnAuthError: true,
   });
 }

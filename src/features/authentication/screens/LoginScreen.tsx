@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -44,12 +44,6 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
   const [form, setForm] = useState<LoginFormValues>(EMPTY_LOGIN_FORM);
   const [errors, setErrors] = useState<LoginFormErrors>({});
   const isSubmitting = status === 'loading';
-
-  useEffect(() => {
-    if (status === 'authenticated') {
-      navigation.getParent()?.navigate('Main');
-    }
-  }, [status, navigation]);
 
   const updateField = (field: keyof LoginFormValues, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
