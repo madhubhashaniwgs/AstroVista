@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
@@ -12,9 +12,13 @@ import {
   DetailsScreen,
   FavouritesScreen,
   HomeScreen,
-  LoginScreen,
-  RegisterScreen,
 } from './PlaceholderScreens';
+import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
+import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
+import { restoreSession } from '../../features/authentication/authSlice';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { LoadingState } from '../../components/ui/LoadingState';
+import { colors } from '../../theme';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -39,23 +43,49 @@ function MainTabNavigator() {
 }
 
 export default function AppNavigator() {
+  const dispatch = useAppDispatch();
+  const status = useAppSelector(state => state.auth.status);
+
+  useEffect(() => {
+    dispatch(restoreSession());
+  }, [dispatch]);
+
+  // While the stored session is being validated, show a splash instead of
+  // guessing which flow to display.
+  if (status === 'restoring') {
+    return (
+      <LoadingState
+        message="Restoring your session..."
+        fullScreen
+        style={{ backgroundColor: colors.background.primary }}
+      />
+    );
+  }
+
+  const isAuthenticated = status === 'authenticated';
+
   return (
-    <RootStack.Navigator initialRouteName="Auth">
-      <RootStack.Screen
-        name="Auth"
-        component={AuthNavigator}
-        options={{ headerShown: false }}
-      />
-      <RootStack.Screen
-        name="Main"
-        component={MainTabNavigator}
-        options={{ headerShown: false }}
-      />
-      <RootStack.Screen
-        name="Details"
-        component={DetailsScreen}
-        options={{ title: 'Space Details' }}
-      />
+    <RootStack.Navigator>
+      {isAuthenticated ? (
+        <>
+          <RootStack.Screen
+            name="Main"
+            component={MainTabNavigator}
+            options={{ headerShown: false }}
+          />
+          <RootStack.Screen
+            name="Details"
+            component={DetailsScreen}
+            options={{ title: 'Space Details' }}
+          />
+        </>
+      ) : (
+        <RootStack.Screen
+          name="Auth"
+          component={AuthNavigator}
+          options={{ headerShown: false }}
+        />
+      )}
     </RootStack.Navigator>
   );
 }
