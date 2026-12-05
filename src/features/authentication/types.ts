@@ -62,6 +62,12 @@ export interface ApiErrorResponse {
   statusCode?: number;
 }
 
+/** Token pair persisted by the secure token storage service. */
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
 /** Machine-readable failure categories produced by the auth API layer. */
 export type AuthApiErrorCode =
   | 'invalid_credentials'
