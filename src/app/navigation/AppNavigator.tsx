@@ -13,8 +13,8 @@ import {
   FavouritesScreen,
   HomeScreen,
   LoginScreen,
-  RegisterScreen,
 } from './PlaceholderScreens';
+import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();

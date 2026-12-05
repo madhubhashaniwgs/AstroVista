@@ -6,7 +6,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from './types';
 
 type LoginProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
-type RegisterProps = NativeStackScreenProps<AuthStackParamList, 'Register'>;
 
 function PlaceholderScreen({ title }: { title: string }) {
   return (
@@ -39,21 +38,6 @@ export function LoginScreen({ navigation }: LoginProps) {
   );
 }
 
-
-export function RegisterScreen({ navigation }: RegisterProps) {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Register</Text>
-
-      <Pressable
-        style={styles.button}
-        onPress={() => navigation.goBack()}
-      >
-        <Text style={styles.buttonText}>Back to Login</Text>
-      </Pressable>
-    </View>
-  );
-}
 
 export function HomeScreen() {
   return <PlaceholderScreen title="AstroVista Home" />;
