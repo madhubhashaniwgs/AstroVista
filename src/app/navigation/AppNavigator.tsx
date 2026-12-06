@@ -1,0 +1,141 @@
+import React, { useEffect } from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Feather from '@react-native-vector-icons/feather';
+
+import type {
+  AuthStackParamList,
+  MainTabParamList,
+  RootStackParamList,
+} from './types';
+
+import {
+  DetailsScreen,
+  FavouritesScreen,
+} from './PlaceholderScreens';
+import { HomeFeedScreen } from '../../features/home-feed/screens/HomeFeedScreen';
+import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
+import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
+import { restoreSession } from '../../features/authentication/authSlice';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { LoadingState } from '../../components/ui/LoadingState';
+import { colors } from '../../theme';
+import { fontSizes, fontWeights } from '../../theme/tokens/typography';
+
+const RootStack = createNativeStackNavigator<RootStackParamList>();
+const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const Tab = createBottomTabNavigator<MainTabParamList>();
+
+const TAB_BAR_HEIGHT = 60;
+
+const headerOptions = {
+  headerStyle: { backgroundColor: colors.background.secondary },
+  headerTintColor: colors.text.primary,
+  headerTitleStyle: {
+    fontSize: fontSizes.lg,
+    fontWeight: fontWeights.semibold,
+    color: colors.text.primary,
+  },
+  headerShadowVisible: false,
+};
+
+function AuthNavigator() {
+  return (
+    <AuthStack.Navigator
+      initialRouteName="Login"
+      screenOptions={headerOptions}
+    >
+      <AuthStack.Screen
+        name="Login"
+        component={LoginScreen}
+        options={{ title: 'Sign In' }}
+      />
+      <AuthStack.Screen
+        name="Register"
+        component={RegisterScreen}
+        options={{ title: 'Create Account' }}
+      />
+    </AuthStack.Navigator>
+  );
+}
+
+function MainTabNavigator() {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        ...headerOptions,
+        tabBarActiveTintColor: colors.primary.main,
+        tabBarInactiveTintColor: colors.text.tertiary,
+        tabBarLabelStyle: {
+          fontSize: fontSizes.xs,
+          fontWeight: fontWeights.medium,
+        },
+        tabBarStyle: {
+          backgroundColor: colors.background.secondary,
+          borderTopColor: colors.border.subtle,
+          height: TAB_BAR_HEIGHT + insets.bottom,
+          paddingBottom: insets.bottom,
+        },
+        tabBarIcon: ({ color, size }) => {
+          const iconName =
+            route.name === 'Home' ? 'home' : 'heart';
+          return <Feather name={iconName} color={color} size={size} />;
+        },
+      })}
+    >
+      <Tab.Screen name="Home" component={HomeFeedScreen} />
+      <Tab.Screen name="Favourites" component={FavouritesScreen} />
+    </Tab.Navigator>
+  );
+}
+
+export default function AppNavigator() {
+  const dispatch = useAppDispatch();
+  const status = useAppSelector(state => state.auth.status);
+
+  useEffect(() => {
+    dispatch(restoreSession());
+  }, [dispatch]);
+
+  // While the stored session is being validated, show a splash instead of
+  // guessing which flow to display.
+  if (status === 'restoring') {
+    return (
+      <LoadingState
+        message="Restoring your session..."
+        fullScreen
+        style={{ backgroundColor: colors.background.primary }}
+      />
+    );
+  }
+
+  const isAuthenticated = status === 'authenticated';
+
+  return (
+    <RootStack.Navigator screenOptions={headerOptions}>
+      {isAuthenticated ? (
+        <>
+          <RootStack.Screen
+            name="Main"
+            component={MainTabNavigator}
+            options={{ headerShown: false }}
+          />
+          <RootStack.Screen
+            name="Details"
+            component={DetailsScreen}
+            options={{ title: 'Space Details' }}
+          />
+        </>
+      ) : (
+        <RootStack.Screen
+          name="Auth"
+          component={AuthNavigator}
+          options={{ headerShown: false }}
+        />
+      )}
+    </RootStack.Navigator>
+  );
+}
