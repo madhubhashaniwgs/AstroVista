@@ -25,27 +25,48 @@ const AUTHENTICATED_USER = {
   lastName: 'Johnson',
 };
 
+type HomeProps = React.ComponentProps<typeof HomeScreen>;
+
+const mockNavigate = jest.fn();
+
+const homeNavigation = {
+  navigate: mockNavigate,
+  getParent: () => null,
+} as unknown as HomeProps['navigation'];
+
+const homeRoute = {
+  key: 'Home',
+  name: 'Home',
+} as HomeProps['route'];
+
 function renderHome() {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
     tree = ReactTestRenderer.create(
       <Provider store={store}>
-        <HomeScreen />
+        <HomeScreen navigation={homeNavigation} route={homeRoute} />
       </Provider>,
     );
   });
   return tree;
 }
 
-function pressLogout(tree: ReactTestRenderer.ReactTestRenderer) {
+function pressButton(
+  tree: ReactTestRenderer.ReactTestRenderer,
+  label: string,
+) {
   const button = tree.root.find(
     node =>
       typeof node.props.onPress === 'function' &&
-      node.props.accessibilityLabel === 'Log out',
+      node.props.accessibilityLabel === label,
   );
   act(() => {
     button.props.onPress();
   });
+}
+
+function pressLogout(tree: ReactTestRenderer.ReactTestRenderer) {
+  pressButton(tree, 'Log out');
 }
 
 beforeEach(() => {
@@ -89,5 +110,15 @@ describe('HomeScreen logout', () => {
       .flat()
       .join(' ');
     expect(texts).toContain('Failed to clear authentication tokens.');
+  });
+});
+
+describe('HomeScreen navigation', () => {
+  it('navigates to the Details route with itemId', () => {
+    const tree = renderHome();
+
+    pressButton(tree, 'View Details');
+
+    expect(mockNavigate).toHaveBeenCalledWith('Details', { itemId: 1 });
   });
 });

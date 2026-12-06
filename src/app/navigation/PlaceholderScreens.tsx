@@ -1,7 +1,14 @@
 
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { CompositeScreenProps } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
+import type {
+  MainTabParamList,
+  RootStackParamList,
+} from './types';
 import { Button } from '../../components/ui/Button';
 import { colors } from '../../theme/tokens/colors';
 import { spacing } from '../../theme/tokens/spacing';
@@ -23,7 +30,12 @@ function PlaceholderScreen({ title }: { title: string }) {
 }
 
 
-export function HomeScreen() {
+type HomeScreenProps = CompositeScreenProps<
+  BottomTabScreenProps<MainTabParamList, 'Home'>,
+  NativeStackScreenProps<RootStackParamList>
+>;
+
+export function HomeScreen({ navigation }: HomeScreenProps) {
   const dispatch = useAppDispatch();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -55,13 +67,19 @@ export function HomeScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>AstroVista Home</Text>
       {logoutError ? <Text style={styles.error}>{logoutError}</Text> : null}
-      <Button
-        title="Log out"
-        variant="outline"
-        onPress={handleLogout}
-        loading={isLoggingOut}
-        disabled={isLoggingOut}
-      />
+      <View style={styles.actions}>
+        <Button
+          title="View Details"
+          onPress={() => navigation.navigate('Details', { itemId: 1 })}
+        />
+        <Button
+          title="Log out"
+          variant="outline"
+          onPress={handleLogout}
+          loading={isLoggingOut}
+          disabled={isLoggingOut}
+        />
+      </View>
     </View>
   );
 }
@@ -70,8 +88,18 @@ export function FavouritesScreen() {
   return <PlaceholderScreen title="My Favourites" />;
 }
 
-export function DetailsScreen() {
-  return <PlaceholderScreen title="Space Details" />;
+type DetailsScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  'Details'
+>;
+
+export function DetailsScreen({ route }: DetailsScreenProps) {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Space Details</Text>
+      <Text style={styles.detail}>Item ID: {route.params.itemId}</Text>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -96,5 +124,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: spacing[4],
     paddingHorizontal: spacing[6],
+  },
+  actions: {
+    gap: spacing[3],
+    alignItems: 'center',
+  },
+  detail: {
+    color: colors.text.secondary,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.regular,
+    lineHeight: lineHeights.md,
+    letterSpacing: letterSpacing.normal,
+    marginTop: spacing[2],
   },
 });
