@@ -11,8 +11,8 @@ import type {
 import {
   DetailsScreen,
   FavouritesScreen,
-  HomeScreen,
 } from './PlaceholderScreens';
+import { HomeFeedScreen } from '../../features/home-feed/screens/HomeFeedScreen';
 import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
 import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
 import { restoreSession } from '../../features/authentication/authSlice';
@@ -36,7 +36,7 @@ function AuthNavigator() {
 function MainTabNavigator() {
   return (
     <Tab.Navigator>
-      <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen name="Home" component={HomeFeedScreen} />
       <Tab.Screen name="Favourites" component={FavouritesScreen} />
     </Tab.Navigator>
   );
