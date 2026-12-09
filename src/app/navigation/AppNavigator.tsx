@@ -10,10 +10,8 @@ import type {
   RootStackParamList,
 } from './types';
 
-import {
-  DetailsScreen,
-  FavouritesScreen,
-} from './PlaceholderScreens';
+import { FavouritesScreen } from './PlaceholderScreens';
+import { ArticleDetailsScreen } from '../../features/article-details/screens/ArticleDetailsScreen';
 import { HomeFeedScreen } from '../../features/home-feed/screens/HomeFeedScreen';
 import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
 import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
@@ -125,8 +123,8 @@ export default function AppNavigator() {
           />
           <RootStack.Screen
             name="Details"
-            component={DetailsScreen}
-            options={{ title: 'Space Details' }}
+            component={ArticleDetailsScreen}
+            options={{ title: 'Article Details' }}
           />
         </>
       ) : (

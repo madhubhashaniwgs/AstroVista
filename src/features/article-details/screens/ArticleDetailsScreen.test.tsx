@@ -1,0 +1,191 @@
+import React from 'react';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { Linking, Text } from 'react-native';
+import { configureStore } from '@reduxjs/toolkit';
+import { Provider } from 'react-redux';
+
+import articleDetailsReducer from '../articleDetailsSlice';
+import { fetchArticleById } from '../api/articleDetailsApi';
+import { ArticleDetailsScreen } from './ArticleDetailsScreen';
+import type { Article } from '../../home-feed/types';
+
+jest.mock('@react-native-vector-icons/feather', () => 'Feather');
+
+jest.mock('../api/articleDetailsApi', () => ({
+  fetchArticleById: jest.fn(),
+}));
+
+const mockedFetch = fetchArticleById as jest.MockedFunction<
+  typeof fetchArticleById
+>;
+
+type ScreenProps = React.ComponentProps<typeof ArticleDetailsScreen>;
+
+const ARTICLE: Article = {
+  id: 7,
+  title: 'Test Launch Article',
+  authors: [{ name: 'Jane Doe' }, { name: 'John Roe' }],
+  url: 'https://example.com/7',
+  image_url: null,
+  news_site: 'Space Daily',
+  summary: 'A detailed summary of the launch.',
+  published_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  featured: false,
+  launches: [],
+  events: [],
+};
+
+const screenRoute = {
+  key: 'Details',
+  name: 'Details',
+  params: { itemId: 7 },
+} as ScreenProps['route'];
+
+const screenNavigation = {
+  navigate: jest.fn(),
+  goBack: jest.fn(),
+} as unknown as ScreenProps['navigation'];
+
+function makeStore() {
+  return configureStore({
+    reducer: { articleDetails: articleDetailsReducer },
+  });
+}
+
+async function renderScreen(store = makeStore()) {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(
+      <Provider store={store}>
+        <ArticleDetailsScreen
+          navigation={screenNavigation}
+          route={screenRoute}
+        />
+      </Provider>,
+    );
+  });
+  return { tree, store };
+}
+
+function allText(tree: ReactTestRenderer.ReactTestRenderer): string[] {
+  return tree.root
+    .findAllByType(Text)
+    .map(node => node.props.children)
+    .flat()
+    .filter((c): c is string => typeof c === 'string');
+}
+
+function pressButton(
+  tree: ReactTestRenderer.ReactTestRenderer,
+  label: string | RegExp,
+) {
+  const match =
+    typeof label === 'string'
+      ? (text: string) => text === label
+      : (text: string) => label.test(text);
+  const target = tree.root
+    .findAll(candidate => {
+      const label = candidate.props?.accessibilityLabel;
+      return typeof label === 'string' && match(label);
+    })[0];
+  expect(target).toBeDefined();
+  act(() => {
+    target.props.onPress?.();
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+describe('ArticleDetailsScreen', () => {
+  it('fetches the article by route param id and renders its content', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const { tree } = await renderScreen();
+
+    expect(mockedFetch).toHaveBeenCalledWith(7);
+    const texts = allText(tree);
+    expect(texts).toContain('Test Launch Article');
+    expect(texts).toContain('A detailed summary of the launch.');
+    expect(texts).toContain('Space Daily');
+    expect(texts).toContain('Jane Doe, John Roe');
+    expect(texts).toContain('Read full article');
+  });
+
+  it('shows a loading state before the article resolves', async () => {
+    mockedFetch.mockImplementation(() => new Promise(() => {}));
+    const { tree } = await renderScreen();
+
+    expect(allText(tree)).toContain('Loading article...');
+  });
+
+  it('shows an error state with retry after failure', async () => {
+    mockedFetch
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce(ARTICLE);
+    const { tree } = await renderScreen();
+
+    expect(allText(tree)).toContain('Unable to load article');
+    expect(allText(tree)).toContain('boom');
+
+    pressButton(tree, 'Retry');
+    await act(async () => {});
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(allText(tree)).toContain('Test Launch Article');
+  });
+
+  it('does not show a stale article while switching ids', async () => {
+    const store = makeStore();
+    mockedFetch.mockResolvedValueOnce(ARTICLE);
+    await act(async () => {
+      ReactTestRenderer.create(
+        <Provider store={store}>
+          <ArticleDetailsScreen
+            navigation={screenNavigation}
+            route={screenRoute}
+          />
+        </Provider>,
+      );
+    });
+    expect(store.getState().articleDetails.article?.id).toBe(7);
+
+    // Simulate navigating to a different article id.
+    const otherRoute = {
+      ...screenRoute,
+      params: { itemId: 8 },
+    } as ScreenProps['route'];
+    mockedFetch.mockImplementationOnce(() => new Promise(() => {}));
+
+    let tree2!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree2 = ReactTestRenderer.create(
+        <Provider store={store}>
+          <ArticleDetailsScreen
+            navigation={screenNavigation}
+            route={otherRoute}
+          />
+        </Provider>,
+      );
+    });
+
+    expect(mockedFetch).toHaveBeenCalledWith(8);
+    expect(allText(tree2)).toContain('Loading article...');
+    expect(allText(tree2)).not.toContain('Test Launch Article');
+  });
+
+  it('opens the external article URL when the button is pressed', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const openURL = jest
+      .spyOn(Linking, 'openURL')
+      .mockResolvedValue(true as never);
+    const { tree } = await renderScreen();
+
+    pressButton(tree, 'Read full article');
+    await act(async () => {});
+
+    expect(openURL).toHaveBeenCalledWith('https://example.com/7');
+    openURL.mockRestore();
+  });
+});
