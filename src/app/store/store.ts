@@ -1,12 +1,14 @@
 
 import { configureStore } from '@reduxjs/toolkit';
 
+import articleDetailsReducer from '../../features/article-details/articleDetailsSlice';
 import authReducer from '../../features/authentication/authSlice';
 import homeFeedReducer from '../../features/home-feed/homeFeedSlice';
 
 export const store = configureStore({
   reducer: {
     app: (state = { initialized: true }) => state,
+    articleDetails: articleDetailsReducer,
     auth: authReducer,
     homeFeed: homeFeedReducer,
   },
