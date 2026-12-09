@@ -1,5 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -21,9 +29,33 @@ import {
   lineHeights,
 } from '../../../theme/tokens/typography';
 import { logoutUser } from '../../authentication/authSlice';
-import { fetchHomeFeed } from '../homeFeedSlice';
+import {
+  fetchHomeFeed,
+  fetchNextPage,
+  refreshHomeFeed,
+} from '../homeFeedSlice';
 import type { Article } from '../types';
 import { ArticleCard } from '../components/ArticleCard';
+
+interface ArticleRowProps {
+  article: Article;
+  onArticlePress: (itemId: number) => void;
+}
+
+// Memoized row: pagination/refresh state changes re-render the screen, but
+// unchanged articles keep their props (immer preserves object identity) so
+// React.memo skips re-rendering every mounted card — including its Image.
+const ArticleRow = React.memo(function ArticleRowComponent({
+  article,
+  onArticlePress,
+}: ArticleRowProps) {
+  return (
+    <ArticleCard
+      article={article}
+      onPress={() => onArticlePress(article.id)}
+    />
+  );
+});
 
 type HomeFeedScreenProps = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Home'>,
@@ -32,9 +64,15 @@ type HomeFeedScreenProps = CompositeScreenProps<
 
 export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   const dispatch = useAppDispatch();
-  const { status, articles, error } = useAppSelector(
-    state => state.homeFeed,
-  );
+  const {
+    status,
+    articles,
+    error,
+    isRefreshing,
+    hasMore,
+    paginationStatus,
+    paginationError,
+  } = useAppSelector(state => state.homeFeed);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -64,13 +102,18 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
     }
   };
 
-  const renderArticle = ({ item }: { item: Article }) => (
-    <ArticleCard
-      article={item}
-      onPress={() =>
-        navigation.navigate('Details', { itemId: item.id })
-      }
-    />
+  const handleArticlePress = useCallback(
+    (itemId: number) => {
+      navigation.navigate('Details', { itemId });
+    },
+    [navigation],
+  );
+
+  const renderArticle = useCallback(
+    ({ item }: { item: Article }) => (
+      <ArticleRow article={item} onArticlePress={handleArticlePress} />
+    ),
+    [handleArticlePress],
   );
 
   const renderFooter = () => (
@@ -128,6 +171,43 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   // 'succeeded' (and 'failed' with previously loaded articles) render the
   // list so a failed refresh never blanks visible content.
 
+  const handleEndReached = () => {
+    // Only auto-fetch from the idle state. When a page request has failed,
+    // retrying here on every end-reached event caused an offline request
+    // loop: the footer kept swapping spinner/error, which blinked the
+    // message and made the scroll position jump. Retry is explicit via
+    // the footer button instead.
+    if (hasMore && paginationStatus === 'idle' && !isRefreshing) {
+      dispatch(fetchNextPage());
+    }
+  };
+
+  const renderListFooter = () => (
+    <View>
+      {error ? <Text style={styles.refreshError}>{error}</Text> : null}
+      {paginationStatus === 'loading' ? (
+        <ActivityIndicator
+          size="small"
+          color={colors.primary.main}
+          style={styles.paginationLoader}
+        />
+      ) : null}
+      {paginationStatus === 'failed' ? (
+        <Pressable
+          onPress={() => dispatch(fetchNextPage())}
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading more articles"
+          style={styles.paginationError}
+        >
+          <Text style={styles.paginationErrorText}>
+            {paginationError ?? 'Failed to load more articles.'}
+          </Text>
+          <Text style={styles.paginationRetry}>Tap to retry</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
   return (
     <View style={styles.screen}>
       <FlatList
@@ -136,6 +216,37 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
         renderItem={renderArticle}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        // The default windowSize (21 viewports ≈ 200+ image cards) made
+        // every state update re-render the whole mounted window —
+        // VirtualizedList logged "slow to update" at ~5s per update,
+        // which is what made scrolling stutter and jump. A smaller
+        // window plus batched rendering keeps the JS thread responsive.
+        windowSize={7}
+        maxToRenderPerBatch={5}
+        updateCellsBatchingPeriod={50}
+        initialNumToRender={8}
+        // Android's clipped-subviews optimization mis-clips Pressable+Image
+        // cells on Fabric, producing visible jumps/flicker while scrolling.
+        removeClippedSubviews={false}
+        // Pass a rendered element, not the function itself: a new function
+        // identity each render would make VirtualizedList treat the footer
+        // as a new component type, remounting it on every state change.
+        // That remount changed the footer height, retriggered
+        // onEndReached (chained page fetches + scroll jumps) and caused
+        // the pull-to-refresh jump.
+        ListFooterComponent={renderListFooter()}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              dispatch(refreshHomeFeed());
+            }}
+            tintColor={colors.primary.main}
+            colors={[colors.primary.main]}
+          />
+        }
       />
       {renderFooter()}
     </View>
@@ -152,7 +263,6 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing[4],
-    gap: spacing[4],
     paddingBottom: spacing[8],
   },
   footer: {
@@ -161,6 +271,39 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border.subtle,
     backgroundColor: colors.background.secondary,
+  },
+  refreshError: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.error.main,
+    textAlign: 'center',
+    paddingVertical: spacing[3],
+  },
+  paginationLoader: {
+    paddingVertical: spacing[4],
+  },
+  paginationError: {
+    alignItems: 'center',
+    paddingVertical: spacing[4],
+  },
+  paginationErrorText: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.error.main,
+    textAlign: 'center',
+  },
+  paginationRetry: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.primary.main,
+    textAlign: 'center',
+    marginTop: spacing[1],
   },
   logoutError: {
     fontSize: fontSizes.sm,

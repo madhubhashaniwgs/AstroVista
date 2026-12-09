@@ -54,6 +54,17 @@ describe('fetchLatestArticles', () => {
     expect(result.results[0].id).toBe(1);
   });
 
+  it('passes limit and offset parameters for pagination', async () => {
+    mockFetchResponse(ARTICLES_RESPONSE);
+
+    await fetchLatestArticles({ limit: 10, offset: 20 });
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      'https://api.spaceflightnewsapi.net/v4/articles/?limit=10&offset=20',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
   it('throws http_error on non-OK responses', async () => {
     mockFetchResponse({ message: 'Server error' }, { ok: false, status: 503 });
 
