@@ -188,4 +188,18 @@ describe('ArticleDetailsScreen', () => {
     expect(openURL).toHaveBeenCalledWith('https://example.com/7');
     openURL.mockRestore();
   });
+
+  it('shows an inline error when the external link cannot be opened', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const openURL = jest
+      .spyOn(Linking, 'openURL')
+      .mockRejectedValue(new Error('no handler') as never);
+    const { tree } = await renderScreen();
+
+    pressButton(tree, 'Read full article');
+    await act(async () => {});
+
+    expect(allText(tree)).toContain('Unable to open the article link.');
+    openURL.mockRestore();
+  });
 });
