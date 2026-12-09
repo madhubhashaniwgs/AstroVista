@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { Text } from 'react-native';
+import { FlatList, Text } from 'react-native';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 
@@ -59,8 +59,19 @@ const ARTICLE: Article = {
   events: [],
 };
 
-function makeResponse(results: Article[]): ArticlesResponse {
-  return { count: results.length, next: null, previous: null, results };
+function makeResponse(
+  results: Article[],
+  next: string | null = null,
+): ArticlesResponse {
+  return { count: results.length, next, previous: null, results };
+}
+
+function makeArticles(prefix: string, count: number, startId: number): Article[] {
+  return Array.from({ length: count }, (_, i) => ({
+    ...ARTICLE,
+    id: startId + i,
+    title: `${prefix} Article ${i}`,
+  }));
 }
 
 function makeTestStore() {
@@ -229,5 +240,199 @@ describe('HomeFeedScreen logout', () => {
     expect(allText(tree)).toContain(
       'Failed to clear authentication tokens.',
     );
+  });
+});
+
+describe('HomeFeedScreen pagination', () => {
+  const NEXT_URL = 'https://next-page';
+
+  async function renderWithArticles(
+    firstPage: Article[],
+    next: string | null,
+  ) {
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse(firstPage, next))
+      .mockResolvedValue(makeResponse([], null));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+    return { tree, store };
+  }
+
+  function getFlatList(tree: ReactTestRenderer.ReactTestRenderer) {
+    return tree.root.findByType(FlatList);
+  }
+
+  it('fetches the next page when the end is reached', async () => {
+    const firstPage = makeArticles('a', 10, 1000);
+    const { tree } = await renderWithArticles(firstPage, NEXT_URL);
+
+    await act(async () => {
+      getFlatList(tree).props.onEndReached();
+    });
+
+    // initial + next page
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(mockedFetch).toHaveBeenLastCalledWith({ limit: 10, offset: 10 });
+  });
+
+  it('shows a footer loader while a page is loading', async () => {
+    const firstPage = makeArticles('a', 10, 1000);
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse(firstPage, NEXT_URL))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    await act(async () => {
+      getFlatList(tree).props.onEndReached();
+    });
+
+    expect(store.getState().homeFeed.paginationStatus).toBe('loading');
+  });
+
+  it('shows a retryable pagination error when a page fails', async () => {
+    const firstPage = makeArticles('a', 10, 1000);
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse(firstPage, NEXT_URL))
+      .mockRejectedValueOnce(new Error('page failed'))
+      .mockResolvedValueOnce(makeResponse([], null));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    await act(async () => {
+      getFlatList(tree).props.onEndReached();
+    });
+
+    expect(allText(tree)).toContain('page failed');
+    expect(allText(tree)).toContain('Tap to retry');
+    expect(store.getState().homeFeed.articles).toHaveLength(10);
+
+    await act(async () => {
+      pressButton(tree, 'Retry loading more articles');
+    });
+
+    expect(mockedFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not fetch more when the feed is exhausted', async () => {
+    const { tree } = await renderWithArticles(
+      makeArticles('a', 10, 1000),
+      null,
+    );
+
+    await act(async () => {
+      getFlatList(tree).props.onEndReached();
+    });
+
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('HomeFeedScreen pull-to-refresh', () => {
+  it('refreshes from offset 0 and replaces the feed', async () => {
+    mockedFetch
+      .mockResolvedValueOnce(
+        makeResponse(makeArticles('old', 10, 1000), 'next'),
+      )
+      .mockResolvedValueOnce(
+        makeResponse(makeArticles('new', 10, 2000), null),
+      );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    const flatList = tree.root.findByType(FlatList);
+
+    await act(async () => {
+      flatList.props.refreshControl.props.onRefresh();
+    });
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    // Refresh re-requests the first page with default limit/offset.
+    expect(mockedFetch.mock.lastCall).toEqual([]);
+    const state = store.getState().homeFeed;
+    expect(state.articles[0].title).toBe('new Article 0');
+    expect(state.isRefreshing).toBe(false);
+  });
+});
+
+describe('HomeFeedScreen pagination stability', () => {
+  it('does not auto-retry a failed page on end-reached; retry is manual', async () => {
+    const firstPage = makeArticles('a', 10, 1000);
+    mockedFetch
+      .mockResolvedValueOnce(
+        makeResponse(firstPage, 'https://next-page'),
+      )
+      .mockRejectedValueOnce(new Error('offline'));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    const flatList = tree.root.findByType(FlatList);
+
+    // First end-reached triggers the failing page request.
+    await act(async () => {
+      flatList.props.onEndReached();
+    });
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(store.getState().homeFeed.paginationStatus).toBe('failed');
+
+    // Repeated end-reached events must not fire more requests — this was
+    // the offline flicker/jump loop.
+    await act(async () => {
+      flatList.props.onEndReached();
+      flatList.props.onEndReached();
+    });
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+
+    // Manual retry still works.
+    mockedFetch.mockResolvedValueOnce(makeResponse([], null));
+    await act(async () => {
+      pressButton(tree, 'Retry loading more articles');
+    });
+    expect(mockedFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('surfaces a refresh failure inline and keeps articles', async () => {
+    mockedFetch
+      .mockResolvedValueOnce(
+        makeResponse(makeArticles('a', 10, 1000), null),
+      )
+      .mockRejectedValueOnce(new Error('refresh offline'));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    const flatList = tree.root.findByType(FlatList);
+    await act(async () => {
+      flatList.props.refreshControl.props.onRefresh();
+    });
+
+    expect(allText(tree)).toContain('refresh offline');
+    expect(store.getState().homeFeed.articles).toHaveLength(10);
+    expect(store.getState().homeFeed.isRefreshing).toBe(false);
+  });
+});
+
+describe('HomeFeedScreen list stability', () => {
+  it('passes ListFooterComponent as an element, not an unstable component type', async () => {
+    mockedFetch.mockResolvedValueOnce(
+      makeResponse(makeArticles('a', 10, 1000), null),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    const flatList = tree.root.findByType(FlatList);
+    const footer = flatList.props.ListFooterComponent;
+
+    // A function here would be re-created every render and remounted by
+    // VirtualizedList on each state change — the root cause of the scroll
+    // jumps and chained page fetches.
+    expect(typeof footer).not.toBe('function');
+    expect(footer).toHaveProperty('props');
   });
 });

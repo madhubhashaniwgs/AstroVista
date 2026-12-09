@@ -5,6 +5,11 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const PAGE_LIMIT = 10;
 const PAGE_OFFSET = 0;
 
+export interface FetchArticlesOptions {
+  limit?: number;
+  offset?: number;
+}
+
 export type HomeFeedApiErrorCode =
   | 'http_error'
   | 'network_error'
@@ -59,7 +64,11 @@ function isValidArticlesResponse(value: unknown): value is ArticlesResponse {
  * Throws HomeFeedApiError on HTTP errors, network failures, timeouts,
  * or malformed responses.
  */
-export async function fetchLatestArticles(): Promise<ArticlesResponse> {
+export async function fetchLatestArticles(
+  options: FetchArticlesOptions = {},
+): Promise<ArticlesResponse> {
+  const limit = options.limit ?? PAGE_LIMIT;
+  const offset = options.offset ?? PAGE_OFFSET;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -67,7 +76,7 @@ export async function fetchLatestArticles(): Promise<ArticlesResponse> {
     let response: Response;
     try {
       response = await fetch(
-        `${API_BASE_URL}/articles/?limit=${PAGE_LIMIT}&offset=${PAGE_OFFSET}`,
+        `${API_BASE_URL}/articles/?limit=${limit}&offset=${offset}`,
         { signal: controller.signal },
       );
     } catch (error) {

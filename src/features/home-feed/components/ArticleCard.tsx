@@ -53,6 +53,10 @@ export function ArticleCard({ article, onPress }: ArticleCardProps) {
           source={{ uri: article.image_url ?? undefined }}
           style={styles.image}
           resizeMode="cover"
+          // No cross-fade: the default 300ms fade re-decodes and
+          // repaints every image as cells mount during scroll, which
+          // contributes to visible jank in image-heavy lists.
+          fadeDuration={0}
           accessibilityLabel={article.title}
           onError={() => setImageFailed(true)}
         />
@@ -92,6 +96,9 @@ export function ArticleCard({ article, onPress }: ArticleCardProps) {
 const styles = StyleSheet.create({
   card: {
     overflow: 'hidden',
+    // Replaces the FlatList contentContainer `gap`, which caused layout
+    // instability/scroll jumping on the New Architecture.
+    marginBottom: spacing[4],
   },
   image: {
     width: '100%',
