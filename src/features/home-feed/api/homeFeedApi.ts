@@ -28,7 +28,7 @@ export class HomeFeedApiError extends Error {
   }
 }
 
-function isValidArticle(value: unknown): value is Article {
+export function isValidArticle(value: unknown): value is Article {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
