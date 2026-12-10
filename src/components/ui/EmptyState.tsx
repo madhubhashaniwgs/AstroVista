@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Feather from '@react-native-vector-icons/feather';
 
 import { colors } from '../../theme/tokens/colors';
 import { spacing } from '../../theme/tokens/spacing';
@@ -23,6 +24,8 @@ export interface EmptyStateProps {
   actionLabel?: string;
   onAction?: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Optional Feather icon name shown in a tinted badge above the title. */
+  icon?: React.ComponentProps<typeof Feather>['name'];
 }
 
 export function EmptyState({
@@ -31,6 +34,7 @@ export function EmptyState({
   actionLabel,
   onAction,
   style,
+  icon,
 }: EmptyStateProps) {
   return (
     <View
@@ -38,6 +42,11 @@ export function EmptyState({
       accessibilityRole="summary"
       accessibilityLabel={title}
     >
+      {icon ? (
+        <View style={styles.iconBadge}>
+          <Feather name={icon} size={28} color={colors.primary.main} />
+        </View>
+      ) : null}
       <Text style={styles.title}>{title}</Text>
       {message ? <Text style={styles.message}>{message}</Text> : null}
       {actionLabel && onAction ? (
@@ -57,6 +66,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing[6],
+  },
+  iconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 9999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
+    marginBottom: spacing[4],
   },
   title: {
     fontSize: fontSizes.lg,

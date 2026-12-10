@@ -54,6 +54,7 @@ export function Card({
   return (
     <Pressable
       onPress={onPress}
+      android_ripple={{ color: 'rgba(255, 255, 255, 0.08)' }}
       accessibilityRole="button"
       style={({ pressed }) => [
         cardStyle,
@@ -69,7 +70,10 @@ const styles = StyleSheet.create({
   container: {
     borderWidth: 1,
     borderColor: colors.border.subtle,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    // Subtle elevation for the premium layered look; kept faint so long
+    // lists stay cheap to render.
+    boxShadow: '0px 4px 12px rgba(2, 6, 23, 0.45)',
   },
   pressed: {
     opacity: 0.85,

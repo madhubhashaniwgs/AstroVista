@@ -74,6 +74,7 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      android_ripple={{ color: 'rgba(255, 255, 255, 0.15)' }}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       accessibilityLabel={title}
@@ -103,7 +104,7 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_HEIGHT,
     paddingVertical: spacing[3],
     paddingHorizontal: spacing[6],
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
