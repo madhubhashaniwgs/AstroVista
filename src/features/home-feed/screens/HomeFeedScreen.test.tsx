@@ -1,8 +1,9 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { FlatList, Text } from 'react-native';
+import { FlatList, Image, Text } from 'react-native';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import authReducer from '../../authentication/authSlice';
 import favouritesReducer, {
@@ -17,7 +18,13 @@ import {
   clearFavourites,
 } from '../../favourites/storage/favouriteStorage';
 import { fetchLatestArticles } from '../api/homeFeedApi';
-import { HomeFeedScreen } from './HomeFeedScreen';
+import {
+  HomeFeedScreen,
+  nextRailOffset,
+  pickFeaturedArticle,
+} from './HomeFeedScreen';
+import * as articleCategories from '../articleCategories';
+import { FeaturedArticleCard } from '../components/FeaturedArticleCard';
 import type { Article, ArticlesResponse } from '../types';
 
 jest.mock('@react-native-vector-icons/feather', () => 'Feather');
@@ -120,12 +127,19 @@ async function renderScreen(store: TestStore) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = ReactTestRenderer.create(
-      <Provider store={store}>
-        <HomeFeedScreen
-          navigation={screenNavigation}
-          route={screenRoute}
-        />
-      </Provider>,
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 0, height: 0 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <Provider store={store}>
+          <HomeFeedScreen
+            navigation={screenNavigation}
+            route={screenRoute}
+          />
+        </Provider>
+      </SafeAreaProvider>,
     );
   });
   return tree;
@@ -151,19 +165,6 @@ function allText(tree: ReactTestRenderer.ReactTestRenderer): string {
     .map(node => node.props.children)
     .flat()
     .join(' ');
-}
-
-function authenticate(store: TestStore) {
-  store.dispatch({
-    type: 'auth/login/fulfilled',
-    payload: {
-      id: 1,
-      username: 'emilys',
-      email: 'e@x.com',
-      firstName: 'Emily',
-      lastName: 'Johnson',
-    },
-  });
 }
 
 beforeEach(() => {
@@ -228,7 +229,8 @@ describe('HomeFeedScreen states', () => {
     const card = tree.root.findAll(
       node =>
         typeof node.props.onPress === 'function' &&
-        node.props.accessibilityRole === 'button',
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.accessibilityLabel !== 'string',
     )[0];
     act(() => {
       card.props.onPress();
@@ -238,44 +240,8 @@ describe('HomeFeedScreen states', () => {
   });
 });
 
-describe('HomeFeedScreen logout', () => {
-  it('clears tokens and resets auth state on success', async () => {
-    mockedFetch.mockResolvedValue(makeResponse([]));
-    mockedClearTokens.mockResolvedValue(undefined);
-    const store = makeTestStore();
-    authenticate(store);
-
-    const tree = await renderScreen(store);
-
-    await act(async () => {
-      pressButton(tree, 'Log out');
-    });
-
-    expect(mockedClearTokens).toHaveBeenCalled();
-    expect(store.getState().auth.status).toBe('unauthenticated');
-    expect(store.getState().auth.user).toBeNull();
-  });
-
-  it('shows a warning when token deletion fails', async () => {
-    mockedFetch.mockResolvedValue(makeResponse([]));
-    mockedClearTokens.mockRejectedValue(
-      new Error('Failed to clear authentication tokens.'),
-    );
-    const store = makeTestStore();
-    authenticate(store);
-
-    const tree = await renderScreen(store);
-
-    await act(async () => {
-      pressButton(tree, 'Log out');
-    });
-
-    expect(store.getState().auth.status).toBe('unauthenticated');
-    expect(allText(tree)).toContain(
-      'Failed to clear authentication tokens.',
-    );
-  });
-});
+// Logout moved to the compact header control (LogoutButton in the auth
+// feature) — its behaviour is covered by LogoutButton.test.tsx.
 
 describe('HomeFeedScreen pagination', () => {
   const NEXT_URL = 'https://next-page';
@@ -543,5 +509,522 @@ describe('HomeFeedScreen favourites', () => {
     expect(alertSpy).toHaveBeenCalled();
     expect(store.getState().favourites.articles).toEqual([]);
     alertSpy.mockRestore();
+  });
+});
+
+describe('HomeFeedScreen editorial layout', () => {
+  function countText(
+    tree: ReactTestRenderer.ReactTestRenderer,
+    title: string,
+  ): number {
+    return tree.root
+      .findAllByType(Text)
+      .filter(node => node.props.children === title).length;
+  }
+
+  it('uses the flagged featured article as hero and renders it once', async () => {
+    const featured = { ...ARTICLE, id: 50, title: 'Featured Story', featured: true };
+    const others = makeArticles('std', 3, 60);
+    mockedFetch.mockResolvedValue(
+      makeResponse([others[0], featured, others[1], others[2]]),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    expect(countText(tree, 'Featured Story')).toBe(1);
+    expect(allText(tree)).toContain('Trending in Space');
+  });
+
+  it('falls back to the first article as hero when none is featured', async () => {
+    const articles = makeArticles('fb', 3, 70).map(a => ({
+      ...a,
+      featured: false,
+    }));
+    mockedFetch.mockResolvedValue(makeResponse(articles));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    // First article is the hero; every article still renders exactly once.
+    for (const article of articles) {
+      expect(countText(tree, article.title)).toBe(1);
+    }
+  });
+
+  it('shows the Latest Discoveries section for articles beyond the rail', async () => {
+    mockedFetch.mockResolvedValue(
+      makeResponse(makeArticles('pg', 12, 80)),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    // 12 articles: 1 hero + 8 rail + 3 latest.
+    expect(allText(tree)).toContain('Latest Discoveries');
+    for (const article of makeArticles('pg', 12, 80)) {
+      expect(countText(tree, article.title)).toBe(1);
+    }
+  });
+});
+
+describe('HomeFeedScreen category filters', () => {
+  const ASTRO = {
+    ...ARTICLE,
+    id: 90,
+    title: 'Webb Telescope Finds New Galaxy',
+    news_site: 'Space Daily',
+  };
+  const MISSION = {
+    ...ARTICLE,
+    id: 91,
+    title: 'NASA Artemis Launch Sends Orion to the Moon',
+    news_site: 'NASA',
+  };
+  const OTHER = { ...ARTICLE, id: 92, title: 'Market Report: Rocket Stocks Rise' };
+
+  async function renderFiltered() {
+    mockedFetch.mockResolvedValue(
+      makeResponse([ASTRO, MISSION, OTHER]),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+    return { tree, store };
+  }
+
+  async function pressChip(
+    tree: ReactTestRenderer.ReactTestRenderer,
+    label: string,
+  ) {
+    const chip = tree.root.find(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        node.props.accessibilityLabel === label &&
+        node.props.accessibilityState?.selected !== undefined,
+    );
+    await act(async () => {
+      await chip.props.onPress();
+    });
+  }
+
+  it('renders all five category chips', async () => {
+    const { tree } = await renderFiltered();
+    for (const label of ['All', 'Space', 'Astronomy', 'Missions', 'Technology']) {
+      expect(allText(tree)).toContain(label);
+    }
+  });
+
+  it('filters articles when a category is selected', async () => {
+    const { tree } = await renderFiltered();
+
+    await pressChip(tree, 'Astronomy');
+
+    expect(allText(tree)).toContain('Webb Telescope Finds New Galaxy');
+    expect(allText(tree)).not.toContain('NASA Artemis Launch');
+  });
+
+  it('shows every article under All', async () => {
+    const { tree } = await renderFiltered();
+
+    await pressChip(tree, 'Astronomy');
+    await pressChip(tree, 'All');
+
+    const text = allText(tree);
+    expect(text).toContain('Webb Telescope Finds New Galaxy');
+    expect(text).toContain('NASA Artemis Launch');
+    expect(text).toContain('Market Report');
+  });
+
+  it('shows an empty state for a category with no matches', async () => {
+    mockedFetch.mockResolvedValue(makeResponse([OTHER]));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    await pressChip(tree, 'Astronomy');
+
+    expect(allText(tree)).toContain('No articles in this category');
+  });
+
+  it('still paginates while a category filter is active', async () => {
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse([ASTRO, MISSION], 'https://next'))
+      .mockResolvedValue(makeResponse([ASTRO], null));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    await pressChip(tree, 'Astronomy');
+
+    const flatList = tree.root.findByType(FlatList);
+    await act(async () => {
+      flatList.props.onEndReached();
+    });
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('navigates with itemId only after filtering', async () => {
+    const { tree } = await renderFiltered();
+    mockNavigate.mockClear();
+
+    await pressChip(tree, 'Astronomy');
+
+    const card = tree.root.findAll(
+      node =>
+        typeof node.props.onPress === 'function' &&
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.accessibilityLabel !== 'string',
+    )[0];
+    act(() => {
+      card.props.onPress();
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('Details', { itemId: 90 });
+  });
+});
+
+describe('HomeFeedScreen polish', () => {
+  it('selects the featured article per category', async () => {
+    const astroFeatured = {
+      ...ARTICLE,
+      id: 200,
+      title: 'Featured Galaxy Story',
+      featured: true,
+    };
+    const missionArticle = {
+      ...ARTICLE,
+      id: 201,
+      title: 'NASA Orion Launch to the Moon',
+    };
+    mockedFetch.mockResolvedValue(
+      makeResponse([astroFeatured, missionArticle]),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    // Under All, the flagged article is the hero.
+    expect(allText(tree)).toContain('Featured Galaxy Story');
+
+    // Under Missions only the mission article remains — it becomes the
+    // hero even though it is not flagged featured.
+    const chip = tree.root.find(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        node.props.accessibilityLabel === 'Missions',
+    );
+    await act(async () => {
+      await chip.props.onPress();
+    });
+
+    const text = allText(tree);
+    expect(text).toContain('NASA Orion Launch to the Moon');
+    expect(text).not.toContain('Featured Galaxy Story');
+  });
+
+  it('renders trending rail arrow controls', async () => {
+    mockedFetch.mockResolvedValue(
+      makeResponse(makeArticles('rail', 12, 300)),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    const left = tree.root.find(
+      node =>
+        node.props.accessibilityLabel ===
+        'Scroll trending articles left',
+    );
+    const right = tree.root.find(
+      node =>
+        node.props.accessibilityLabel ===
+        'Scroll trending articles right',
+    );
+    expect(left.props.disabled).toBe(true);
+    expect(right.props.disabled).toBe(false);
+  });
+});
+
+describe('Trending rail scrolling', () => {
+  it('nextRailOffset steps by one card and clamps to bounds', () => {
+    expect(nextRailOffset(0, 1, 2000)).toBe(272);
+    expect(nextRailOffset(272, -1, 2000)).toBe(0);
+    expect(nextRailOffset(1900, 1, 2000)).toBe(2000);
+    expect(nextRailOffset(0, -1, 2000)).toBe(0);
+  });
+
+  it('enables the left arrow only after the rail is scrolled', async () => {
+    mockedFetch.mockResolvedValue(
+      makeResponse(makeArticles('rail', 12, 300)),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    // The rail ScrollView is the horizontal one carrying
+    // onContentSizeChange (the chip row does not).
+    const rail = tree.root.find(
+      node =>
+        node.props.horizontal === true &&
+        typeof node.props.onContentSizeChange === 'function',
+    );
+
+    const leftLabel = 'Scroll trending articles left';
+    const rightLabel = 'Scroll trending articles right';
+    const findArrow = (label: string) =>
+      tree.root.find(
+        node => node.props.accessibilityLabel === label,
+      );
+
+    expect(findArrow(leftLabel).props.disabled).toBe(true);
+    expect(findArrow(rightLabel).props.disabled).toBe(false);
+
+    // Simulate the user swiping the rail to the middle.
+    await act(async () => {
+      rail.props.onScroll({
+        nativeEvent: {
+          contentOffset: { x: 500 },
+          layoutMeasurement: { width: 360, height: 120 },
+          contentSize: { width: 3000, height: 120 },
+        },
+      });
+    });
+
+    expect(findArrow(leftLabel).props.disabled).toBe(false);
+    // 500 + 360 = 860 < 3000 - 4 → still scrollable right.
+    expect(findArrow(rightLabel).props.disabled).toBe(false);
+
+    // Simulate reaching the end.
+    await act(async () => {
+      rail.props.onScroll({
+        nativeEvent: {
+          contentOffset: { x: 2640 },
+          layoutMeasurement: { width: 360, height: 120 },
+          contentSize: { width: 3000, height: 120 },
+        },
+      });
+    });
+
+    expect(findArrow(rightLabel).props.disabled).toBe(true);
+  });
+});
+
+describe('Featured image across categories', () => {
+  it('shows the category-selected article image, not a stale one', async () => {
+    const astro = {
+      ...ARTICLE,
+      id: 300,
+      title: 'Galaxy Survey Telescope Findings',
+      image_url: 'https://img.example.com/astro.jpg',
+    };
+    const mission = {
+      ...ARTICLE,
+      id: 301,
+      title: 'NASA Rocket Launches Crew Capsule',
+      image_url: 'https://img.example.com/mission.jpg',
+    };
+    mockedFetch.mockResolvedValue(makeResponse([astro, mission]));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    // All → first article (astro) is the hero with its own image.
+    let images = tree.root
+      .findAllByType(Image)
+      .map(i => i.props.source?.uri)
+      .filter(Boolean);
+    expect(images).toContain('https://img.example.com/astro.jpg');
+
+    const chip = tree.root.find(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        node.props.accessibilityLabel === 'Missions',
+    );
+    await act(async () => {
+      await chip.props.onPress();
+    });
+
+    images = tree.root
+      .findAllByType(Image)
+      .map(i => i.props.source?.uri)
+      .filter(Boolean);
+    expect(images).toContain('https://img.example.com/mission.jpg');
+    expect(images).not.toContain('https://img.example.com/astro.jpg');
+  });
+});
+
+describe('Trending arrow visibility', () => {
+  it('keeps both arrows rendered (disabled, not hidden) at boundaries', async () => {
+    mockedFetch.mockResolvedValue(
+      makeResponse(makeArticles('rail', 12, 300)),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    const left = tree.root.find(
+      node =>
+        node.props.accessibilityLabel ===
+        'Scroll trending articles left',
+    );
+    const right = tree.root.find(
+      node =>
+        node.props.accessibilityLabel ===
+        'Scroll trending articles right',
+    );
+    // Both exist in the tree at the start boundary — disabled ≠ hidden.
+    expect(left.props.disabled).toBe(true);
+    expect(right.props.disabled).toBe(false);
+    expect(left.props.style).toBeDefined();
+    expect(right.props.style).toBeDefined();
+  });
+});
+
+describe('pickFeaturedArticle', () => {
+  const shared = {
+    ...ARTICLE,
+    id: 400,
+    title: 'NASA Space Station Research Advances Moon Infrastructure',
+    summary:
+      'Researchers tested materials and tools for future explorers.',
+  };
+  const missionDense = {
+    ...ARTICLE,
+    id: 401,
+    title: 'Artemis III Launch Sends Orion Capsule with Astronaut Crew',
+    summary: 'The launch vehicle lifted off for translunar injection.',
+  };
+  const techDense = {
+    ...ARTICLE,
+    id: 402,
+    title: 'New AI Software and Robotics System for Spacecraft',
+    summary: 'Machine learning algorithms improve autonomous systems.',
+  };
+  const candidates = [shared, missionDense, techDense];
+
+  it('selects different, on-topic heroes for Missions and Technology', () => {
+    expect(pickFeaturedArticle(candidates, 'missions').id).toBe(401);
+    expect(pickFeaturedArticle(candidates, 'technology').id).toBe(402);
+  });
+
+  it('prefers a featured-flagged article on tied relevance', () => {
+    const flagged = { ...missionDense, id: 403, featured: true };
+    expect(
+      pickFeaturedArticle([shared, flagged, missionDense], 'missions')
+        .id,
+    ).toBe(403);
+  });
+
+  it('falls back to the first article when scores tie at zero', () => {
+    const plain = { ...ARTICLE, id: 404, title: 'Weekly Roundup', summary: '' };
+    expect(pickFeaturedArticle([plain, shared], 'missions').id).toBe(
+      shared.id,
+    );
+    expect(pickFeaturedArticle([plain], 'missions').id).toBe(404);
+  });
+
+  it('keeps All/Space/Astronomy on the flagged-or-first rule', () => {
+    const flagged = { ...ARTICLE, id: 405, featured: true };
+    expect(
+      pickFeaturedArticle([shared, flagged], 'all').id,
+    ).toBe(405);
+    expect(pickFeaturedArticle([shared, missionDense], 'all').id).toBe(
+      shared.id,
+    );
+  });
+});
+
+describe('pickRandomFeaturedId', () => {
+  const a1 = { ...ARTICLE, id: 500, title: 'Rocket Launch Report' };
+  const a2 = { ...ARTICLE, id: 501, title: 'Satellite Orbit Update' };
+  const a3 = { ...ARTICLE, id: 502, title: 'Planetary Science News' };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('picks randomly among multiple eligible articles', () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0.99);
+    expect(articleCategories.pickRandomFeaturedId([a1, a2], 'all')).toBe(502 - 1);
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    expect(articleCategories.pickRandomFeaturedId([a1, a2], 'all')).toBe(500);
+  });
+
+  it('avoids the previous selection when alternatives exist', () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    // excludeId 500 → pool is [a2] only after filtering… actually pool
+    // keeps both minus excluded = [a2] → always 501.
+    expect(articleCategories.pickRandomFeaturedId([a1, a2], 'all', 500)).toBe(501);
+    // With three candidates, excluded id is removed from the draw.
+    expect(articleCategories.pickRandomFeaturedId([a1, a2, a3], 'all', 500)).not.toBe(500);
+  });
+
+  it('returns the only article when the pool has one member', () => {
+    expect(articleCategories.pickRandomFeaturedId([a1], 'all', 999)).toBe(500);
+  });
+
+  it('restricts Missions/Technology pools to scored articles', () => {
+    const weak = {
+      ...ARTICLE,
+      id: 503,
+      title: 'General Space News Brief',
+      summary: 'A short roundup.',
+    };
+    const strong = {
+      ...ARTICLE,
+      id: 504,
+      title: 'Artemis Launch Sends Orion Capsule to the Moon',
+      summary: 'The crew began its mission.',
+    };
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    expect(
+      articleCategories.pickRandomFeaturedId([weak, strong], 'missions'),
+    ).toBe(504);
+  });
+
+  it('returns null for an empty list', () => {
+    expect(articleCategories.pickRandomFeaturedId([], 'all')).toBeNull();
+  });
+});
+
+describe('Random featured selection', () => {
+  function featuredIdOf(
+    tree: ReactTestRenderer.ReactTestRenderer,
+  ): number | undefined {
+    const card = tree.root.findAllByType(FeaturedArticleCard)[0];
+    return card?.props.article.id;
+  }
+
+  it('re-picks the featured article after a successful refresh', async () => {
+    const pickSpy = jest.spyOn(articleCategories, 'pickRandomFeaturedId');
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse(makeArticles('r1', 10, 2100)))
+      .mockResolvedValueOnce(makeResponse(makeArticles('r2', 10, 2200), null));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+    const callsBefore = pickSpy.mock.calls.length;
+
+    const flatList = tree.root.findByType(FlatList);
+    await act(async () => {
+      flatList.props.refreshControl.props.onRefresh();
+    });
+
+    expect(pickSpy.mock.calls.length).toBeGreaterThan(callsBefore);
+    pickSpy.mockRestore();
+  });
+
+  it('preserves the featured pick when refresh fails', async () => {
+    const pickSpy = jest.spyOn(articleCategories, 'pickRandomFeaturedId');
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse(makeArticles('ok', 10, 2300)))
+      .mockRejectedValueOnce(new Error('Network request failed.'));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+    const heroBefore = featuredIdOf(tree);
+    const callsAfterLoad = pickSpy.mock.calls.length;
+
+    const flatList = tree.root.findByType(FlatList);
+    await act(async () => {
+      flatList.props.refreshControl.props.onRefresh();
+    });
+
+    expect(featuredIdOf(tree)).toBe(heroBefore);
+    expect(pickSpy.mock.calls.length).toBe(callsAfterLoad);
+    pickSpy.mockRestore();
   });
 });

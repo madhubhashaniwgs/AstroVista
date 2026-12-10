@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
 import { Card } from '../../../components/ui/Card';
+import { ArticleImage } from './ArticleImage';
 import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
@@ -22,29 +23,14 @@ export interface ArticleCardProps {
 }
 
 export function ArticleCard({ article, onPress, favorite }: ArticleCardProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const showImage = article.image_url !== null && !imageFailed;
-
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
       <View style={styles.imageWrap}>
-        {showImage ? (
-          <Image
-            source={{ uri: article.image_url ?? undefined }}
-            style={styles.image}
-            resizeMode="cover"
-            // No cross-fade: the default 300ms fade re-decodes and
-            // repaints every image as cells mount during scroll, which
-            // contributes to visible jank in image-heavy lists.
-            fadeDuration={0}
-            accessibilityLabel={article.title}
-            onError={() => setImageFailed(true)}
-          />
-        ) : (
-          <View style={[styles.image, styles.imagePlaceholder]}>
-            <Feather name="image" size={28} color={colors.text.tertiary} />
-          </View>
-        )}
+        <ArticleImage
+          uri={article.image_url}
+          title={article.title}
+          style={styles.image}
+        />
         {favorite ? (
           <View style={styles.favoriteOverlay}>{favorite}</View>
         ) : null}
@@ -90,16 +76,11 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: 160,
-    backgroundColor: colors.surface.secondary,
   },
   favoriteOverlay: {
     position: 'absolute',
     top: spacing[2],
     right: spacing[2],
-  },
-  imagePlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   body: {
     padding: spacing[4],

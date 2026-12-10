@@ -4,17 +4,17 @@ import Feather from '@react-native-vector-icons/feather';
 
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { colors } from '../../../theme/tokens/colors';
-import { radius } from '../../../theme/tokens/radius';
-import { fontSizes } from '../../../theme/tokens/typography';
+import type { Article } from '../../home-feed/types';
 import {
   addFavourite,
   removeFavourite,
   selectIsFavourite,
 } from '../favouritesSlice';
-import type { Article } from '../../home-feed/types';
 
 type FavouriteButtonProps = {
   article: Article;
+  /** Button diameter in px — smaller for compact cards. Default 36. */
+  size?: number;
 };
 
 /**
@@ -24,6 +24,7 @@ type FavouriteButtonProps = {
  */
 export default function FavouriteButton({
   article,
+  size = 36,
 }: FavouriteButtonProps) {
   const dispatch = useAppDispatch();
   const isFavourite = useAppSelector(selectIsFavourite(article.id));
@@ -62,15 +63,22 @@ export default function FavouriteButton({
       hitSlop={8}
       style={({ pressed }) => [
         styles.button,
+        { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.buttonPressed,
       ]}
     >
       {isFavourite ? (
         // Feather ships no filled-heart glyph; the unicode heart is the
         // filled indicator, the Feather outline is the unfilled one.
-        <Text style={[styles.filledHeart, { color: iconColor }]}>♥</Text>
+        <Text style={{ color: iconColor, fontSize: size * 0.55 }}>
+          ♥
+        </Text>
       ) : (
-        <Feather name="heart" size={18} color={iconColor} />
+        <Feather
+          name="heart"
+          size={size * 0.5}
+          color={iconColor}
+        />
       )}
     </Pressable>
   );
@@ -78,18 +86,11 @@ export default function FavouriteButton({
 
 const styles = StyleSheet.create({
   button: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface.secondary,
   },
   buttonPressed: {
     opacity: 0.7,
-  },
-  filledHeart: {
-    fontSize: fontSizes.lg,
-    lineHeight: fontSizes.lg,
   },
 });
