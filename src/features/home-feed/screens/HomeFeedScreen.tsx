@@ -815,6 +815,6 @@ const styles = StyleSheet.create({
     letterSpacing: letterSpacing.normal,
     color: colors.primary.main,
     textAlign: 'center',
-    marginTop: spacing[1],
+    marginTop: spacing[3],
   },
 });
