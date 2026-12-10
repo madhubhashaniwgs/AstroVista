@@ -3,6 +3,7 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { Linking, Text } from 'react-native';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import articleDetailsReducer from '../articleDetailsSlice';
 import favouritesReducer, {
@@ -89,12 +90,14 @@ async function renderScreen(store = makeStore()) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = ReactTestRenderer.create(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <Provider store={store}>
         <ArticleDetailsScreen
           navigation={screenNavigation}
           route={screenRoute}
         />
-      </Provider>,
+      </Provider>
+      </SafeAreaProvider>,
     );
   });
   return { tree, store };
@@ -179,12 +182,14 @@ describe('ArticleDetailsScreen', () => {
     mockedFetch.mockResolvedValueOnce(ARTICLE);
     await act(async () => {
       ReactTestRenderer.create(
-        <Provider store={store}>
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <Provider store={store}>
           <ArticleDetailsScreen
             navigation={screenNavigation}
             route={screenRoute}
           />
-        </Provider>,
+        </Provider>
+      </SafeAreaProvider>,
       );
     });
     expect(store.getState().articleDetails.article?.id).toBe(7);
@@ -199,12 +204,14 @@ describe('ArticleDetailsScreen', () => {
     let tree2!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       tree2 = ReactTestRenderer.create(
-        <Provider store={store}>
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <Provider store={store}>
           <ArticleDetailsScreen
             navigation={screenNavigation}
             route={otherRoute}
           />
-        </Provider>,
+        </Provider>
+      </SafeAreaProvider>,
       );
     });
 
