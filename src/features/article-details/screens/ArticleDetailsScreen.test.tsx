@@ -5,7 +5,16 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 
 import articleDetailsReducer from '../articleDetailsSlice';
+import favouritesReducer, {
+  loadFavourites,
+} from '../../favourites/favouritesSlice';
 import { fetchArticleById } from '../api/articleDetailsApi';
+import {
+  getFavouriteArticles,
+  saveFavouriteArticle,
+  removeFavouriteArticle,
+  clearFavourites,
+} from '../../favourites/storage/favouriteStorage';
 import { ArticleDetailsScreen } from './ArticleDetailsScreen';
 import type { Article } from '../../home-feed/types';
 
@@ -15,9 +24,29 @@ jest.mock('../api/articleDetailsApi', () => ({
   fetchArticleById: jest.fn(),
 }));
 
+jest.mock('../../favourites/storage/favouriteStorage', () => ({
+  getFavouriteArticles: jest.fn(),
+  saveFavouriteArticle: jest.fn(),
+  removeFavouriteArticle: jest.fn(),
+  clearFavourites: jest.fn(),
+}));
+
 const mockedFetch = fetchArticleById as jest.MockedFunction<
   typeof fetchArticleById
 >;
+
+const mockedFavStorage = {
+  get: getFavouriteArticles as jest.MockedFunction<
+    typeof getFavouriteArticles
+  >,
+  save: saveFavouriteArticle as jest.MockedFunction<
+    typeof saveFavouriteArticle
+  >,
+  remove: removeFavouriteArticle as jest.MockedFunction<
+    typeof removeFavouriteArticle
+  >,
+  clear: clearFavourites as jest.MockedFunction<typeof clearFavourites>,
+};
 
 type ScreenProps = React.ComponentProps<typeof ArticleDetailsScreen>;
 
@@ -49,7 +78,10 @@ const screenNavigation = {
 
 function makeStore() {
   return configureStore({
-    reducer: { articleDetails: articleDetailsReducer },
+    reducer: {
+      articleDetails: articleDetailsReducer,
+      favourites: favouritesReducer,
+    },
   });
 }
 
@@ -99,6 +131,10 @@ function pressButton(
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockedFavStorage.get.mockResolvedValue([]);
+  mockedFavStorage.save.mockResolvedValue(undefined);
+  mockedFavStorage.remove.mockResolvedValue(undefined);
+  mockedFavStorage.clear.mockResolvedValue(undefined);
 });
 
 describe('ArticleDetailsScreen', () => {
@@ -203,5 +239,69 @@ describe('ArticleDetailsScreen', () => {
 
     expect(allText(tree)).toContain('Unable to open the article link.');
     openURL.mockRestore();
+  });
+});
+
+describe('ArticleDetailsScreen favourites', () => {
+  const ADD_LABEL = `Add article "${ARTICLE.title}" to favourites`;
+  const REMOVE_LABEL = `Remove article "${ARTICLE.title}" from favourites`;
+
+  async function pressByLabel(
+    tree: ReactTestRenderer.ReactTestRenderer,
+    label: string,
+  ) {
+    const node = tree.root.find(
+      candidate =>
+        typeof candidate.props.onPress === 'function' &&
+        candidate.props.accessibilityLabel === label,
+    );
+    await act(async () => {
+      await node.props.onPress();
+    });
+  }
+
+  it('adds the displayed article to favourites', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const { tree, store } = await renderScreen();
+
+    await pressByLabel(tree, ADD_LABEL);
+
+    expect(mockedFavStorage.save).toHaveBeenCalledWith(ARTICLE);
+    expect(
+      store.getState().favourites.articles.map(a => a.id),
+    ).toEqual([7]);
+  });
+
+  it('removes the article from favourites when already saved', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    mockedFavStorage.get.mockResolvedValue([ARTICLE]);
+    const { tree, store } = await renderScreen();
+    await act(async () => {
+      await store.dispatch(loadFavourites());
+    });
+
+    await pressByLabel(tree, REMOVE_LABEL);
+
+    expect(mockedFavStorage.remove).toHaveBeenCalledWith(7);
+    expect(store.getState().favourites.articles).toEqual([]);
+  });
+
+  it('shows an alert and keeps state when removing fails', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    mockedFavStorage.get.mockResolvedValue([ARTICLE]);
+    mockedFavStorage.remove.mockRejectedValue(new Error('io error'));
+    const alertSpy = jest
+      .spyOn(require('react-native').Alert, 'alert')
+      .mockImplementation(() => {});
+    const { tree, store } = await renderScreen();
+    await act(async () => {
+      await store.dispatch(loadFavourites());
+    });
+
+    await pressByLabel(tree, REMOVE_LABEL);
+
+    expect(alertSpy).toHaveBeenCalled();
+    expect(store.getState().favourites.articles).toHaveLength(1);
+    alertSpy.mockRestore();
   });
 });
