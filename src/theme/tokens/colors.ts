@@ -41,6 +41,26 @@ export const colors = {
     light: '#FCD34D',
     dark: '#F59E0B',
   },
+  accent: {
+    violet: {
+      main: '#A78BFA',
+      light: '#C4B5FD',
+      dark: '#8B5CF6',
+    },
+    indigo: {
+      main: '#818CF8',
+      light: '#A5B4FC',
+      dark: '#6366F1',
+    },
+  },
+  overlay: {
+    /** Translucent dark scrim for text legibility over photography. */
+    scrim: 'rgba(11, 17, 32, 0.55)',
+    scrimStrong: 'rgba(11, 17, 32, 0.75)',
+    /** Translucent light surface for chips/controls over images. */
+    glass: 'rgba(255, 255, 255, 0.08)',
+    glassStrong: 'rgba(255, 255, 255, 0.16)',
+  },
 } as const;
 
 export type Colors = typeof colors;

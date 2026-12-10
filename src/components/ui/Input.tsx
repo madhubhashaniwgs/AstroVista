@@ -36,6 +36,8 @@ export interface InputProps
   disabled?: boolean;
   editable?: boolean;
   style?: StyleProp<ViewStyle>;
+  onFocus?: TextInputProps['onFocus'];
+  onBlur?: TextInputProps['onBlur'];
 }
 
 export function Input({
@@ -50,15 +52,20 @@ export function Input({
   disabled = false,
   editable = true,
   style,
+  onFocus,
+  onBlur,
   ...rest
 }: InputProps) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
 
   const isEditable = editable && !disabled;
   const showToggle = secureTextEntry;
   const inputBorderColor = error
     ? colors.error.main
-    : colors.border.default;
+    : isFocused
+      ? colors.primary.main
+      : colors.border.default;
 
   return (
     <View style={[styles.wrapper, style]}>
@@ -74,6 +81,14 @@ export function Input({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           editable={isEditable}
+          onFocus={event => {
+            setIsFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={event => {
+            setIsFocused(false);
+            onBlur?.(event);
+          }}
           accessibilityLabel={label ?? placeholder}
           accessibilityState={{ disabled: !isEditable }}
           style={[
@@ -126,7 +141,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: MIN_TOUCH_HEIGHT,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingHorizontal: spacing[4],
     paddingVertical: spacing[3],
     fontSize: fontSizes.md,

@@ -4,20 +4,22 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Feather from '@react-native-vector-icons/feather';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type {
   MainTabParamList,
   RootStackParamList,
 } from '../../../app/navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
-import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
 import { colors } from '../../../theme/tokens/colors';
@@ -28,7 +30,6 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../../theme/tokens/typography';
-import { logoutUser } from '../../authentication/authSlice';
 import {
   fetchHomeFeed,
   fetchNextPage,
@@ -36,6 +37,18 @@ import {
 } from '../homeFeedSlice';
 import type { Article } from '../types';
 import { ArticleCard } from '../components/ArticleCard';
+import { CompactArticleCard } from '../components/CompactArticleCard';
+import { FeaturedArticleCard } from '../components/FeaturedArticleCard';
+import { SectionHeader } from '../../../components/ui/SectionHeader';
+import { CategoryChip } from '../../../components/ui/CategoryChip';
+import {
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+  articleRelevanceScore,
+  filterArticlesByCategory,
+  pickRandomFeaturedId,
+  type ArticleCategory,
+} from '../articleCategories';
 import FavouriteButton from '../../favourites/components/FavouriteButton';
 
 interface ArticleRowProps {
@@ -59,6 +72,352 @@ const ArticleRow = React.memo(function ArticleRowComponent({
   );
 });
 
+interface CompactRowProps {
+  article: Article;
+  onArticlePress: (itemId: number) => void;
+}
+
+const CompactRow = React.memo(function CompactRowComponent({
+  article,
+  onArticlePress,
+}: CompactRowProps) {
+  return (
+    <CompactArticleCard
+      article={article}
+      onPress={() => onArticlePress(article.id)}
+      favorite={<FavouriteButton article={article} size={28} />}
+    />
+  );
+});
+
+interface TrendingRailProps {
+  articles: Article[];
+  onArticlePress: (itemId: number) => void;
+}
+
+const RAIL_CARD_STEP = 272; // CompactArticleCard width (260) + margin (12)
+
+/**
+ * Computes the target scroll offset for a rail arrow press. Pure so the
+ * boundary/step behaviour is unit-testable without a native ScrollView.
+ */
+export function nextRailOffset(
+  currentX: number,
+  direction: 1 | -1,
+  maxX: number,
+): number {
+  const next = currentX + direction * RAIL_CARD_STEP;
+  return Math.min(Math.max(0, next), Math.max(0, maxX));
+}
+
+// Horizontal ScrollView rather than a nested FlatList: the rail is a
+// fixed-size snapshot, so plain views avoid a second virtualized list
+// inside the feed's FlatList cell. Arrow controls + a progress indicator
+// make the horizontal affordance discoverable; touch swipe is unchanged.
+const TrendingRail = React.memo(function TrendingRailComponent({
+  articles,
+  onArticlePress,
+}: TrendingRailProps) {
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(
+    null,
+  );
+  // Mirror of the live scroll offset in a ref: arrow presses must use the
+  // *actual* position, not React state which can lag behind onScroll.
+  const scrollXRef = React.useRef(0);
+  const [scroll, setScroll] = React.useState({
+    x: 0,
+    viewWidth: 0,
+    contentWidth: 0,
+  });
+
+  const canScrollLeft = scroll.x > 4;
+  // Unknown content width (pre-layout) is treated as scrollable so the
+  // arrow is usable immediately; once metrics arrive it disables at the
+  // true end of the rail.
+  const canScrollRight =
+    scroll.contentWidth === 0 ||
+    scroll.x + scroll.viewWidth < scroll.contentWidth - 4;
+
+  const updateMetrics = (
+    viewWidth: number,
+    contentWidth: number,
+  ) => {
+    setScroll(prev => ({
+      ...prev,
+      viewWidth: viewWidth || prev.viewWidth,
+      contentWidth: contentWidth || prev.contentWidth,
+    }));
+  };
+
+  const scrollBy = (direction: 1 | -1) => {
+    // Scroll by one card step from the live position; the native
+    // ScrollView clamps at the true content end, so JS-side layout
+    // metrics (which can be 0 inside a FlatList cell) must not gate
+    // the target offset.
+    const target = nextRailOffset(
+      scrollXRef.current,
+      direction,
+      Number.MAX_SAFE_INTEGER,
+    );
+    scrollRef.current?.scrollTo({ x: target, animated: true });
+  };
+
+  const handleScroll = (event: {
+    nativeEvent: {
+      contentOffset: { x: number };
+      layoutMeasurement: { width: number };
+      contentSize: { width: number };
+    };
+  }) => {
+    const { contentOffset, layoutMeasurement, contentSize } =
+      event.nativeEvent;
+    scrollXRef.current = contentOffset.x;
+    setScroll({
+      x: contentOffset.x,
+      viewWidth: layoutMeasurement.width,
+      contentWidth: contentSize.width,
+    });
+  };
+
+  // Progress thumb for the indicator bar.
+  const trackWidth = scroll.viewWidth;
+  const thumbWidth =
+    scroll.contentWidth > 0
+      ? Math.max(
+          24,
+          (scroll.viewWidth / scroll.contentWidth) * trackWidth,
+        )
+      : trackWidth;
+  const thumbX =
+    scroll.contentWidth > scroll.viewWidth
+      ? ((scroll.x /
+          (scroll.contentWidth - scroll.viewWidth)) ||
+          0) *
+        (trackWidth - thumbWidth)
+      : 0;
+
+  return (
+    <View style={styles.rail}>
+      <View style={styles.railHeader}>
+        {/* flex:1 wrapper constrains SectionHeader (whose textGroup is
+            flex:1) so it cannot squeeze the arrows off the row. */}
+        <View style={styles.railTitle}>
+          <SectionHeader title="Trending in Space" />
+        </View>
+        <View style={styles.railArrows}>
+          <Pressable
+            onPress={() => scrollBy(-1)}
+            disabled={!canScrollLeft}
+            accessibilityRole="button"
+            accessibilityLabel="Scroll trending articles left"
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.railArrow,
+              !canScrollLeft && styles.railArrowDisabled,
+              pressed && canScrollLeft && styles.railArrowPressed,
+            ]}
+          >
+            <Feather
+              name="chevron-left"
+              size={16}
+              color={colors.text.secondary}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() => scrollBy(1)}
+            disabled={!canScrollRight}
+            accessibilityRole="button"
+            accessibilityLabel="Scroll trending articles right"
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.railArrow,
+              !canScrollRight && styles.railArrowDisabled,
+              pressed && canScrollRight && styles.railArrowPressed,
+            ]}
+          >
+            <Feather
+              name="chevron-right"
+              size={16}
+              color={colors.text.secondary}
+            />
+          </Pressable>
+        </View>
+      </View>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.railContent}
+        onScroll={handleScroll}
+        onLayout={event =>
+          updateMetrics(
+            event.nativeEvent.layout.width,
+            scroll.contentWidth,
+          )
+        }
+        onContentSizeChange={w =>
+          updateMetrics(scroll.viewWidth, w)
+        }
+        scrollEventThrottle={16}
+      >
+        {articles.map(article => (
+          <CompactRow
+            key={article.id}
+            article={article}
+            onArticlePress={onArticlePress}
+          />
+        ))}
+      </ScrollView>
+      <View style={styles.railTrack} pointerEvents="none">
+        <View
+          style={[
+            styles.railThumb,
+            {
+              width: thumbWidth,
+              transform: [{ translateX: thumbX }],
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+});
+
+/**
+ * Featured selection: `featured`-flagged articles win for All/Space/
+ * Astronomy. For Missions and Technology the filtered set can contain
+ * articles that match the broad filter but are off-topic for the hero
+ * (e.g. one article legitimately matching both categories), so candidates
+ * are ranked by category-specific keyword relevance. Ties prefer a
+ * `featured` flag, then feed order. No randomness, no data changes.
+ */
+export function pickFeaturedArticle(
+  articles: Article[],
+  category: ArticleCategory,
+): Article {
+  if (category !== 'missions' && category !== 'technology') {
+    return articles.find(article => article.featured) ?? articles[0];
+  }
+
+  let best = articles[0];
+  let bestScore = -1;
+  let bestFlagged = best.featured;
+  for (const article of articles) {
+    const score = articleRelevanceScore(article, category);
+    if (
+      score > bestScore ||
+      (score === bestScore && article.featured && !bestFlagged)
+    ) {
+      best = article;
+      bestScore = score;
+      bestFlagged = article.featured;
+    }
+  }
+  return best;
+}
+
+/** Number of newest non-featured articles shown in the trending rail. */
+const TRENDING_COUNT = 8;
+
+type FeedRow =
+  | { key: string; kind: 'featured'; article: Article }
+  | { key: string; kind: 'rail'; articles: Article[] }
+  | { key: string; kind: 'section'; title: string }
+  | { key: string; kind: 'article'; article: Article }
+  | { key: string; kind: 'empty-category' };
+
+/**
+ * Maps the flat article list into editorial rows: one featured hero, a
+ * trending rail, then the remaining articles as standard cards. The
+ * featured article is removed from the rest so it renders exactly once;
+ * ordering is otherwise preserved.
+ */
+function buildFeedRows(
+  articles: Article[],
+  category: ArticleCategory = 'all',
+  featuredId?: number | null,
+): FeedRow[] {
+  if (articles.length === 0) {
+    return [];
+  }
+
+  // A state-held random pick wins when it still exists in the filtered
+  // set; otherwise fall back to the deterministic selector.
+  const featured =
+    (featuredId != null
+      ? articles.find(article => article.id === featuredId)
+      : undefined) ?? pickFeaturedArticle(articles, category);
+  const rest = articles.filter(article => article.id !== featured.id);
+  const trending = rest.slice(0, TRENDING_COUNT);
+  const latest = rest.slice(TRENDING_COUNT);
+
+  const rows: FeedRow[] = [
+    { key: `featured-${featured.id}`, kind: 'featured', article: featured },
+  ];
+
+  if (trending.length > 0) {
+    rows.push({ key: 'trending-rail', kind: 'rail', articles: trending });
+  }
+  if (latest.length > 0) {
+    rows.push({
+      key: 'section-latest',
+      kind: 'section',
+      title: 'Latest Discoveries',
+    });
+    for (const article of latest) {
+      rows.push({ key: `article-${article.id}`, kind: 'article', article });
+    }
+  }
+
+  return rows;
+}
+
+interface FeedHeaderProps {
+  selectedCategory: ArticleCategory;
+  onSelectCategory: (category: ArticleCategory) => void;
+}
+
+function FeedHeader({
+  selectedCategory,
+  onSelectCategory,
+}: FeedHeaderProps) {
+  return (
+    <View>
+      <WelcomeHeader />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipRow}
+      >
+        {CATEGORY_ORDER.map(category => (
+          <CategoryChip
+            key={category}
+            label={CATEGORY_LABELS[category]}
+            selected={category === selectedCategory}
+            onPress={() => onSelectCategory(category)}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function WelcomeHeader() {
+  return (
+    <View style={styles.welcome}>
+      <View style={styles.welcomeIcon}>
+        <Feather name="star" size={22} color={colors.primary.main} />
+      </View>
+      <View style={styles.welcomeText}>
+        <Text style={styles.welcomeTitle}>AstroVista</Text>
+        <Text style={styles.welcomeSubtitle}>
+          Explore the latest in space &amp; science
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 type HomeFeedScreenProps = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Home'>,
   NativeStackScreenProps<RootStackParamList>
@@ -66,6 +425,7 @@ type HomeFeedScreenProps = CompositeScreenProps<
 
 export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
   const {
     status,
     articles,
@@ -76,33 +436,15 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
     paginationError,
   } = useAppSelector(state => state.homeFeed);
 
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] =
+    useState<ArticleCategory>('all');
+  // Random featured pick — state only, so it stays stable across
+  // re-renders/scrolls; Math.random never runs during render.
+  const [featuredId, setFeaturedId] = useState<number | null>(null);
 
   useEffect(() => {
     dispatch(fetchHomeFeed());
   }, [dispatch]);
-
-  const handleLogout = async () => {
-    if (isLoggingOut) {
-      return;
-    }
-    setIsLoggingOut(true);
-    setLogoutError(null);
-    try {
-      // On success the auth slice resets state and declarative navigation
-      // returns to the Login screen automatically.
-      await dispatch(logoutUser()).unwrap();
-    } catch (err) {
-      // Secure token deletion failed — warn without claiming the stored
-      // credentials were removed.
-      setLogoutError(
-        typeof err === 'string' ? err : 'Logout failed. Please try again.',
-      );
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
 
   const handleArticlePress = useCallback(
     (itemId: number) => {
@@ -111,33 +453,104 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
     [navigation],
   );
 
-  const renderArticle = useCallback(
-    ({ item }: { item: Article }) => (
-      <ArticleRow article={item} onArticlePress={handleArticlePress} />
-    ),
+  // Filtering is a pure client-side view over the accumulated articles —
+  // pagination state (nextOffset, hasMore) is untouched, so switching
+  // categories never resets or corrupts the feed.
+  const visibleArticles = React.useMemo(
+    () => filterArticlesByCategory(articles, selectedCategory),
+    [articles, selectedCategory],
+  );
+
+  const feedRows = React.useMemo(() => {
+    if (visibleArticles.length === 0) {
+      return [{ key: 'empty-category', kind: 'empty-category' } as FeedRow];
+    }
+    return buildFeedRows(visibleArticles, selectedCategory, featuredId);
+  }, [visibleArticles, selectedCategory, featuredId]);
+
+  // Re-pick the featured article only on: initial load, category change,
+  // or a *successful* pull-to-refresh. A failed refresh keeps the same
+  // `articles` reference, so the pick is preserved. Pagination appends
+  // articles without touching isRefreshing, so it never re-picks.
+  const prevCategoryRef = React.useRef(selectedCategory);
+  const prevRefreshingRef = React.useRef(isRefreshing);
+  const prevArticlesRef = React.useRef(articles);
+  React.useEffect(() => {
+    const categoryChanged =
+      prevCategoryRef.current !== selectedCategory;
+    const refreshSucceeded =
+      prevRefreshingRef.current &&
+      !isRefreshing &&
+      articles !== prevArticlesRef.current;
+    prevCategoryRef.current = selectedCategory;
+    prevRefreshingRef.current = isRefreshing;
+    prevArticlesRef.current = articles;
+
+    if (categoryChanged || refreshSucceeded || featuredId === null) {
+      setFeaturedId(prev =>
+        pickRandomFeaturedId(visibleArticles, selectedCategory, prev),
+      );
+    }
+  }, [
+    selectedCategory,
+    visibleArticles,
+    articles,
+    isRefreshing,
+    featuredId,
+  ]);
+
+  const renderFeedRow = useCallback(
+    ({ item }: { item: FeedRow }) => {
+      switch (item.kind) {
+        case 'featured':
+          return (
+            <FeaturedArticleCard
+              article={item.article}
+              onPress={() => handleArticlePress(item.article.id)}
+              favorite={
+                <FavouriteButton article={item.article} />
+              }
+            />
+          );
+        case 'rail':
+          return (
+            <TrendingRail
+              articles={item.articles}
+              onArticlePress={handleArticlePress}
+            />
+          );
+        case 'section':
+          return (
+            <View style={styles.sectionHeader}>
+              <SectionHeader title={item.title} />
+            </View>
+          );
+        case 'empty-category':
+          return (
+            <EmptyState
+              title="No articles in this category"
+              message="Try another category or check back after the next page loads."
+              style={styles.emptyCategory}
+            />
+          );
+        default:
+          return (
+            <ArticleRow
+              article={item.article}
+              onArticlePress={handleArticlePress}
+            />
+          );
+      }
+    },
     [handleArticlePress],
   );
 
-  const renderFooter = () => (
-    <View style={styles.footer}>
-      {logoutError ? (
-        <Text style={styles.logoutError}>{logoutError}</Text>
-      ) : null}
-      <Button
-        title="Log out"
-        variant="outline"
-        onPress={handleLogout}
-        loading={isLoggingOut}
-        disabled={isLoggingOut}
-      />
-    </View>
-  );
+  const keyExtractor = useCallback((item: FeedRow) => item.key, []);
 
   if (status === 'loading' || status === 'idle') {
     return (
       <View style={styles.screen}>
         <LoadingState message="Loading articles..." fullScreen />
-        {renderFooter()}
       </View>
     );
   }
@@ -152,7 +565,6 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           onAction={() => dispatch(fetchHomeFeed())}
           style={styles.flex}
         />
-        {renderFooter()}
       </View>
     );
   }
@@ -165,7 +577,6 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           message="Check back soon for the latest space news."
           style={styles.flex}
         />
-        {renderFooter()}
       </View>
     );
   }
@@ -213,10 +624,21 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   return (
     <View style={styles.screen}>
       <FlatList
-        data={articles}
-        keyExtractor={item => String(item.id)}
-        renderItem={renderArticle}
-        contentContainerStyle={styles.listContent}
+        data={feedRows}
+        keyExtractor={keyExtractor}
+        renderItem={renderFeedRow}
+        ListHeaderComponent={
+          <FeedHeader
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+          />
+        }
+        contentContainerStyle={[
+          styles.listContent,
+          // Extra bottom room so the last card clears the tab bar and
+          // gesture inset without a large dead zone.
+          { paddingBottom: spacing[8] + insets.bottom },
+        ]}
         showsVerticalScrollIndicator={false}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
@@ -250,7 +672,6 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           />
         }
       />
-      {renderFooter()}
     </View>
   );
 }
@@ -267,12 +688,101 @@ const styles = StyleSheet.create({
     padding: spacing[4],
     paddingBottom: spacing[8],
   },
-  footer: {
+  welcome: {
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing[4],
-    borderTopWidth: 1,
-    borderTopColor: colors.border.subtle,
-    backgroundColor: colors.background.secondary,
+    gap: spacing[3],
+    marginBottom: spacing[5],
+  },
+  welcomeIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
+  },
+  welcomeText: {
+    flex: 1,
+  },
+  welcomeTitle: {
+    fontSize: fontSizes['2xl'],
+    fontWeight: fontWeights.bold,
+    lineHeight: lineHeights['2xl'],
+    letterSpacing: letterSpacing.tight,
+    color: colors.text.primary,
+  },
+  welcomeSubtitle: {
+    marginTop: spacing[1],
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.regular,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.tertiary,
+  },
+  chipRow: {
+    gap: spacing[2],
+    // Comfortable breathing room between the category chips and the
+    // Featured hero card below.
+    paddingBottom: spacing[5],
+    paddingRight: spacing[4],
+  },
+  emptyCategory: {
+    paddingVertical: spacing[12],
+  },
+  rail: {
+    marginBottom: spacing[2],
+  },
+  railHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  railTitle: {
+    flex: 1,
+    marginRight: spacing[2],
+  },
+  railArrows: {
+    flexDirection: 'row',
+    flexShrink: 0,
+    gap: spacing[1],
+    marginBottom: spacing[3],
+  },
+  railArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface.secondary,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  railArrowDisabled: {
+    opacity: 0.35,
+  },
+  railArrowPressed: {
+    backgroundColor: colors.surface.tertiary,
+  },
+  railTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.surface.secondary,
+    marginTop: spacing[2],
+    marginHorizontal: spacing[1],
+    overflow: 'hidden',
+  },
+  railThumb: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.primary.main,
+  },
+  railContent: {
+    paddingRight: spacing[4],
+  },
+  sectionHeader: {
+    marginTop: spacing[5],
+    marginBottom: spacing[3],
   },
   refreshError: {
     fontSize: fontSizes.sm,
@@ -305,15 +815,6 @@ const styles = StyleSheet.create({
     letterSpacing: letterSpacing.normal,
     color: colors.primary.main,
     textAlign: 'center',
-    marginTop: spacing[1],
-  },
-  logoutError: {
-    fontSize: fontSizes.sm,
-    fontWeight: fontWeights.medium,
-    lineHeight: lineHeights.sm,
-    letterSpacing: letterSpacing.normal,
-    color: colors.error.main,
-    textAlign: 'center',
-    marginBottom: spacing[3],
+    marginTop: spacing[3],
   },
 });

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Image,
   Linking,
   ScrollView,
   StyleSheet,
@@ -9,13 +8,16 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { RootStackParamList } from '../../../app/navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
+import { ArticleImage } from '../../home-feed/components/ArticleImage';
 import { colors } from '../../../theme/tokens/colors';
+import { radius } from '../../../theme/tokens/radius';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -35,11 +37,14 @@ type ArticleDetailsScreenProps = NativeStackScreenProps<
   'Details'
 >;
 
+const HERO_HEIGHT = 300;
+
 export function ArticleDetailsScreen({
   route,
 }: ArticleDetailsScreenProps) {
   const { itemId } = route.params;
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
   const { article, status, error, articleId } =
     useAppSelector(state => state.articleDetails);
 
@@ -54,6 +59,12 @@ export function ArticleDetailsScreen({
       return;
     }
     setLinkError(null);
+    // Only http(s) URLs may be handed to the OS — anything else is
+    // treated as an unavailable link rather than risking a crash.
+    if (!/^https?:\/\//i.test(article.url)) {
+      setLinkError('This article link is unavailable.');
+      return;
+    }
     try {
       await Linking.openURL(article.url);
     } catch {
@@ -96,22 +107,28 @@ export function ArticleDetailsScreen({
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: spacing[10] + insets.bottom },
+      ]}
       showsVerticalScrollIndicator={false}
     >
-      {article.image_url ? (
-        <Image
-          source={{ uri: article.image_url }}
+      {/* Immersive hero: shared ArticleImage gives the branded loading
+          placeholder and instant error fallback — never a blank box. */}
+      <View style={styles.heroWrap}>
+        <ArticleImage
+          uri={article.image_url}
+          title={article.title}
           style={styles.heroImage}
-          resizeMode="cover"
-          accessibilityLabel={article.title}
-          fadeDuration={0}
+          iconSize={44}
         />
-      ) : (
-        <View style={[styles.heroImage, styles.heroPlaceholder]}>
-          <Feather name="image" size={32} color={colors.text.tertiary} />
+        <View style={styles.heroScrim} pointerEvents="none" />
+        <View style={styles.heroBadge}>
+          <Text style={styles.heroBadgeText} numberOfLines={1}>
+            {article.news_site}
+          </Text>
         </View>
-      )}
+      </View>
 
       <View style={styles.titleRow}>
         <Text style={styles.title}>{article.title}</Text>
@@ -120,29 +137,27 @@ export function ArticleDetailsScreen({
 
       <View style={styles.metaRow}>
         <View style={styles.metaItem}>
-          <Feather name="globe" size={12} color={colors.text.tertiary} />
-          <Text style={styles.metaText} numberOfLines={1}>
-            {article.news_site}
-          </Text>
-        </View>
-        <View style={styles.metaItem}>
           <Feather name="calendar" size={12} color={colors.text.tertiary} />
           <Text style={styles.metaText}>
             {formatPublishedDate(article.published_at)}
           </Text>
         </View>
+        {authorNames ? (
+          <View style={styles.metaItem}>
+            <Feather name="users" size={12} color={colors.text.tertiary} />
+            <Text style={styles.metaText} numberOfLines={1}>
+              {authorNames}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
-      {authorNames ? (
-        <View style={styles.metaItem}>
-          <Feather name="users" size={12} color={colors.text.tertiary} />
-          <Text style={styles.metaText} numberOfLines={2}>
-            {authorNames}
-          </Text>
-        </View>
-      ) : null}
-
-      <Text style={styles.summary}>{cleanSummary(article.summary)}</Text>
+      <View style={styles.summaryCard}>
+        <Text style={styles.summaryLabel}>Summary</Text>
+        <Text style={styles.summary}>
+          {cleanSummary(article.summary)}
+        </Text>
+      </View>
 
       {linkError ? <Text style={styles.error}>{linkError}</Text> : null}
 
@@ -165,18 +180,44 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing[4],
-    paddingBottom: spacing[8],
+  },
+  heroWrap: {
+    height: HERO_HEIGHT,
+    borderRadius: radius['2xl'],
+    overflow: 'hidden',
+    marginBottom: spacing[5],
   },
   heroImage: {
     width: '100%',
-    height: 200,
-    borderRadius: 12,
-    marginBottom: spacing[4],
-    backgroundColor: colors.surface.secondary,
+    height: HERO_HEIGHT,
   },
-  heroPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  heroScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    // Short, light scrim: enough contrast for the badge without
+    // obscuring the photo's main subject.
+    height: '30%',
+    backgroundColor: 'rgba(11, 17, 32, 0.4)',
+  },
+  heroBadge: {
+    position: 'absolute',
+    left: spacing[4],
+    bottom: spacing[4],
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[1],
+    borderRadius: radius.full,
+    backgroundColor: colors.overlay.glassStrong,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  heroBadgeText: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.bold,
+    letterSpacing: letterSpacing.wide,
+    textTransform: 'uppercase',
+    color: colors.text.primary,
   },
   titleRow: {
     flexDirection: 'row',
@@ -186,24 +227,24 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontSize: fontSizes.xl,
+    fontSize: fontSizes['2xl'],
     fontWeight: fontWeights.bold,
-    lineHeight: lineHeights.xl,
-    letterSpacing: letterSpacing.normal,
+    lineHeight: lineHeights['2xl'],
+    letterSpacing: letterSpacing.tight,
     color: colors.text.primary,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: spacing[4],
-    marginBottom: spacing[2],
+    marginBottom: spacing[5],
   },
   metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing[1],
     flexShrink: 1,
-    marginBottom: spacing[2],
   },
   metaText: {
     fontSize: fontSizes.xs,
@@ -213,14 +254,28 @@ const styles = StyleSheet.create({
     color: colors.text.tertiary,
     flexShrink: 1,
   },
+  summaryCard: {
+    backgroundColor: colors.surface.secondary,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    padding: spacing[4],
+    marginBottom: spacing[6],
+  },
+  summaryLabel: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.bold,
+    letterSpacing: letterSpacing.wide,
+    textTransform: 'uppercase',
+    color: colors.accent.violet.light,
+    marginBottom: spacing[2],
+  },
   summary: {
     fontSize: fontSizes.md,
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.md,
     letterSpacing: letterSpacing.normal,
     color: colors.text.secondary,
-    marginTop: spacing[3],
-    marginBottom: spacing[6],
   },
   error: {
     fontSize: fontSizes.sm,

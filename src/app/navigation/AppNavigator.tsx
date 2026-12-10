@@ -16,6 +16,7 @@ import { HomeFeedScreen } from '../../features/home-feed/screens/HomeFeedScreen'
 import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
 import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
 import { restoreSession } from '../../features/authentication/authSlice';
+import LogoutButton from '../../features/authentication/components/LogoutButton';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { colors } from '../../theme';
@@ -58,6 +59,10 @@ function AuthNavigator() {
   );
 }
 
+function HomeHeaderRight() {
+  return <LogoutButton />;
+}
+
 function MainTabNavigator() {
   const insets = useSafeAreaInsets();
 
@@ -84,7 +89,11 @@ function MainTabNavigator() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeFeedScreen} />
+      <Tab.Screen
+        name="Home"
+        component={HomeFeedScreen}
+        options={{ headerRight: HomeHeaderRight }}
+      />
       <Tab.Screen name="Favourites" component={FavouritesScreen} />
     </Tab.Navigator>
   );
