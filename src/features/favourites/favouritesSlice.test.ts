@@ -163,6 +163,19 @@ describe('addFavourite', () => {
     expect(stateOf(store).articles).toHaveLength(1);
   });
 
+  it('replaces stale article data when re-adding the same id', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE]);
+    mockedStorage.save.mockResolvedValue(undefined);
+    const store = makeStore();
+    await store.dispatch(loadFavourites());
+
+    const updated = { ...ARTICLE, title: 'Updated Title' };
+    await store.dispatch(addFavourite(updated));
+
+    expect(stateOf(store).articles).toHaveLength(1);
+    expect(stateOf(store).articles[0].title).toBe('Updated Title');
+  });
+
   it('keeps state unchanged and records error on storage failure', async () => {
     mockedStorage.save.mockRejectedValue(new Error('write failed'));
     const store = makeStore();

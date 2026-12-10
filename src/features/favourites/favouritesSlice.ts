@@ -178,11 +178,15 @@ const favouritesSlice = createSlice({
         state.pendingMutations += 1;
       })
       .addCase(addFavourite.fulfilled, (state, action) => {
-        const exists = state.articles.some(
+        const index = state.articles.findIndex(
           article => article.id === action.payload.id,
         );
-        if (!exists) {
+        if (index === -1) {
           state.articles.push(action.payload);
+        } else {
+          // Storage replaces same-id entries; mirror that so Redux never
+          // keeps stale article data after a re-add.
+          state.articles[index] = action.payload;
         }
         state.error = null;
       })
