@@ -10,7 +10,7 @@ import type {
   RootStackParamList,
 } from './types';
 
-import { FavouritesScreen } from './PlaceholderScreens';
+import { FavouritesScreen } from '../../features/favourites/screens/FavouritesScreen';
 import { ArticleDetailsScreen } from '../../features/article-details/screens/ArticleDetailsScreen';
 import { HomeFeedScreen } from '../../features/home-feed/screens/HomeFeedScreen';
 import { LoginScreen } from '../../features/authentication/screens/LoginScreen';

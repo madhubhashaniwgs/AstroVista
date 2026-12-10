@@ -28,6 +28,7 @@ import {
   formatPublishedDate,
 } from '../../home-feed/articleFormat';
 import { fetchArticleDetails } from '../articleDetailsSlice';
+import FavouriteButton from '../../favourites/components/FavouriteButton';
 
 type ArticleDetailsScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -112,7 +113,10 @@ export function ArticleDetailsScreen({
         </View>
       )}
 
-      <Text style={styles.title}>{article.title}</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{article.title}</Text>
+        <FavouriteButton article={article} />
+      </View>
 
       <View style={styles.metaRow}>
         <View style={styles.metaItem}>
@@ -174,13 +178,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing[3],
+    marginBottom: spacing[3],
+  },
   title: {
+    flex: 1,
     fontSize: fontSizes.xl,
     fontWeight: fontWeights.bold,
     lineHeight: lineHeights.xl,
     letterSpacing: letterSpacing.normal,
     color: colors.text.primary,
-    marginBottom: spacing[3],
   },
   metaRow: {
     flexDirection: 'row',

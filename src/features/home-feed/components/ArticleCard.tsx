@@ -17,31 +17,38 @@ import { cleanSummary, formatPublishedDate } from '../articleFormat';
 export interface ArticleCardProps {
   article: Article;
   onPress: () => void;
+  /** Optional overlay control (e.g. favourite toggle) rendered on the image. */
+  favorite?: React.ReactNode;
 }
 
-export function ArticleCard({ article, onPress }: ArticleCardProps) {
+export function ArticleCard({ article, onPress, favorite }: ArticleCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = article.image_url !== null && !imageFailed;
 
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
-      {showImage ? (
-        <Image
-          source={{ uri: article.image_url ?? undefined }}
-          style={styles.image}
-          resizeMode="cover"
-          // No cross-fade: the default 300ms fade re-decodes and
-          // repaints every image as cells mount during scroll, which
-          // contributes to visible jank in image-heavy lists.
-          fadeDuration={0}
-          accessibilityLabel={article.title}
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <View style={[styles.image, styles.imagePlaceholder]}>
-          <Feather name="image" size={28} color={colors.text.tertiary} />
-        </View>
-      )}
+      <View style={styles.imageWrap}>
+        {showImage ? (
+          <Image
+            source={{ uri: article.image_url ?? undefined }}
+            style={styles.image}
+            resizeMode="cover"
+            // No cross-fade: the default 300ms fade re-decodes and
+            // repaints every image as cells mount during scroll, which
+            // contributes to visible jank in image-heavy lists.
+            fadeDuration={0}
+            accessibilityLabel={article.title}
+            onError={() => setImageFailed(true)}
+          />
+        ) : (
+          <View style={[styles.image, styles.imagePlaceholder]}>
+            <Feather name="image" size={28} color={colors.text.tertiary} />
+          </View>
+        )}
+        {favorite ? (
+          <View style={styles.favoriteOverlay}>{favorite}</View>
+        ) : null}
+      </View>
 
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={2}>
@@ -77,10 +84,18 @@ const styles = StyleSheet.create({
     // instability/scroll jumping on the New Architecture.
     marginBottom: spacing[4],
   },
+  imageWrap: {
+    position: 'relative',
+  },
   image: {
     width: '100%',
     height: 160,
     backgroundColor: colors.surface.secondary,
+  },
+  favoriteOverlay: {
+    position: 'absolute',
+    top: spacing[2],
+    right: spacing[2],
   },
   imagePlaceholder: {
     alignItems: 'center',

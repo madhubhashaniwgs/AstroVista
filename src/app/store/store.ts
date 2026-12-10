@@ -3,6 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 
 import articleDetailsReducer from '../../features/article-details/articleDetailsSlice';
 import authReducer from '../../features/authentication/authSlice';
+import favouritesReducer from '../../features/favourites/favouritesSlice';
 import homeFeedReducer from '../../features/home-feed/homeFeedSlice';
 
 export const store = configureStore({
@@ -10,6 +11,7 @@ export const store = configureStore({
     app: (state = { initialized: true }) => state,
     articleDetails: articleDetailsReducer,
     auth: authReducer,
+    favourites: favouritesReducer,
     homeFeed: homeFeedReducer,
   },
 });

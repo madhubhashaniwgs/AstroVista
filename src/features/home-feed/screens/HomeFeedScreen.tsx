@@ -36,6 +36,7 @@ import {
 } from '../homeFeedSlice';
 import type { Article } from '../types';
 import { ArticleCard } from '../components/ArticleCard';
+import FavouriteButton from '../../favourites/components/FavouriteButton';
 
 interface ArticleRowProps {
   article: Article;
@@ -53,6 +54,7 @@ const ArticleRow = React.memo(function ArticleRowComponent({
     <ArticleCard
       article={article}
       onPress={() => onArticlePress(article.id)}
+      favorite={<FavouriteButton article={article} />}
     />
   );
 });

@@ -5,8 +5,17 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 
 import authReducer from '../../authentication/authSlice';
+import favouritesReducer, {
+  loadFavourites,
+} from '../../favourites/favouritesSlice';
 import homeFeedReducer from '../homeFeedSlice';
 import { clearTokens } from '../../authentication/storage/tokenStorage';
+import {
+  getFavouriteArticles,
+  saveFavouriteArticle,
+  removeFavouriteArticle,
+  clearFavourites,
+} from '../../favourites/storage/favouriteStorage';
 import { fetchLatestArticles } from '../api/homeFeedApi';
 import { HomeFeedScreen } from './HomeFeedScreen';
 import type { Article, ArticlesResponse } from '../types';
@@ -23,12 +32,32 @@ jest.mock('../api/homeFeedApi', () => ({
   fetchLatestArticles: jest.fn(),
 }));
 
+jest.mock('../../favourites/storage/favouriteStorage', () => ({
+  getFavouriteArticles: jest.fn(),
+  saveFavouriteArticle: jest.fn(),
+  removeFavouriteArticle: jest.fn(),
+  clearFavourites: jest.fn(),
+}));
+
 const mockedFetch = fetchLatestArticles as jest.MockedFunction<
   typeof fetchLatestArticles
 >;
 const mockedClearTokens = clearTokens as jest.MockedFunction<
   typeof clearTokens
 >;
+
+const mockedFavStorage = {
+  get: getFavouriteArticles as jest.MockedFunction<
+    typeof getFavouriteArticles
+  >,
+  save: saveFavouriteArticle as jest.MockedFunction<
+    typeof saveFavouriteArticle
+  >,
+  remove: removeFavouriteArticle as jest.MockedFunction<
+    typeof removeFavouriteArticle
+  >,
+  clear: clearFavourites as jest.MockedFunction<typeof clearFavourites>,
+};
 
 type ScreenProps = React.ComponentProps<typeof HomeFeedScreen>;
 
@@ -79,6 +108,7 @@ function makeTestStore() {
     reducer: {
       app: (state = { initialized: true }) => state,
       auth: authReducer,
+      favourites: favouritesReducer,
       homeFeed: homeFeedReducer,
     },
   });
@@ -138,6 +168,10 @@ function authenticate(store: TestStore) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockedFavStorage.get.mockResolvedValue([]);
+  mockedFavStorage.save.mockResolvedValue(undefined);
+  mockedFavStorage.remove.mockResolvedValue(undefined);
+  mockedFavStorage.clear.mockResolvedValue(undefined);
 });
 
 describe('HomeFeedScreen states', () => {
@@ -434,5 +468,80 @@ describe('HomeFeedScreen list stability', () => {
     // jumps and chained page fetches.
     expect(typeof footer).not.toBe('function');
     expect(footer).toHaveProperty('props');
+  });
+});
+
+describe('HomeFeedScreen favourites', () => {
+  const ADD_LABEL = `Add article "${ARTICLE.title}" to favourites`;
+  const REMOVE_LABEL = `Remove article "${ARTICLE.title}" from favourites`;
+
+  async function pressByLabel(
+    tree: ReactTestRenderer.ReactTestRenderer,
+    label: string,
+  ) {
+    const node = tree.root.find(
+      candidate =>
+        typeof candidate.props.onPress === 'function' &&
+        candidate.props.accessibilityLabel === label,
+    );
+    await act(async () => {
+      await node.props.onPress();
+    });
+  }
+
+  async function renderWithArticle() {
+    mockedFetch.mockResolvedValue(makeResponse([ARTICLE]));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+    return { tree, store };
+  }
+
+  it('adds an article to favourites from the card heart', async () => {
+    const { tree, store } = await renderWithArticle();
+
+    await pressByLabel(tree, ADD_LABEL);
+
+    expect(mockedFavStorage.save).toHaveBeenCalledWith(ARTICLE);
+    expect(
+      store.getState().favourites.articles.map(a => a.id),
+    ).toEqual([42]);
+  });
+
+  it('removes a favourited article from the card heart', async () => {
+    mockedFavStorage.get.mockResolvedValue([ARTICLE]);
+    const { tree, store } = await renderWithArticle();
+    await act(async () => {
+      await store.dispatch(loadFavourites());
+    });
+    expect(store.getState().favourites.articles).toHaveLength(1);
+
+    await pressByLabel(tree, REMOVE_LABEL);
+
+    expect(mockedFavStorage.remove).toHaveBeenCalledWith(42);
+    expect(store.getState().favourites.articles).toEqual([]);
+  });
+
+  it('does not trigger article navigation when the heart is pressed', async () => {
+    const { tree } = await renderWithArticle();
+    mockNavigate.mockClear();
+
+    await pressByLabel(tree, ADD_LABEL);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('shows an alert and keeps state when saving fails', async () => {
+    mockedFavStorage.save.mockRejectedValue(new Error('disk full'));
+    const alertSpy = jest
+      .spyOn(require('react-native').Alert, 'alert')
+      .mockImplementation(() => {});
+    const { tree, store } = await renderWithArticle();
+
+    await pressByLabel(tree, ADD_LABEL);
+
+    expect(alertSpy).toHaveBeenCalled();
+    expect(store.getState().favourites.articles).toEqual([]);
+    alertSpy.mockRestore();
   });
 });
