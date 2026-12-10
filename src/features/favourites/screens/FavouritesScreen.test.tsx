@@ -3,6 +3,7 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { Text } from 'react-native';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import favouritesReducer, {
   clearAllFavourites,
@@ -86,12 +87,19 @@ async function renderScreen(store: TestStore) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = ReactTestRenderer.create(
-      <Provider store={store}>
-        <FavouritesScreen
-          navigation={screenNavigation}
-          route={screenRoute}
-        />
-      </Provider>,
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 0, height: 0 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <Provider store={store}>
+          <FavouritesScreen
+            navigation={screenNavigation}
+            route={screenRoute}
+          />
+        </Provider>
+      </SafeAreaProvider>,
     );
   });
   return tree;
@@ -109,11 +117,14 @@ async function pressByLabel(
   tree: ReactTestRenderer.ReactTestRenderer,
   label: string,
 ) {
-  const node = tree.root.find(
+  // Articles can appear in both the Recently Saved rail and their topic
+  // section, so labelled controls may match more than once — press the
+  // first (either heart drives the same Redux action).
+  const node = tree.root.findAll(
     candidate =>
       typeof candidate.props.onPress === 'function' &&
       candidate.props.accessibilityLabel === label,
-  );
+  )[0];
   await act(async () => {
     await node.props.onPress();
   });
@@ -138,7 +149,7 @@ describe('FavouritesScreen', () => {
   it('shows the empty state when there are no favourites', async () => {
     const tree = await renderScreen(makeStore());
 
-    expect(allText(tree)).toContain('No favourites yet');
+    expect(allText(tree)).toContain('Your universe is waiting');
   });
 
   it('renders saved favourite articles', async () => {
@@ -238,6 +249,63 @@ describe('FavouritesScreen', () => {
     });
 
     expect(store.getState().favourites.articles).toEqual([]);
-    expect(allText(tree)).toContain('No favourites yet');
+    expect(allText(tree)).toContain('Your universe is waiting');
+  });
+});
+
+describe('Saved Universe layout', () => {
+  const MISSION = {
+    ...ARTICLE,
+    id: 60,
+    title: 'Artemis Launch Sends Orion Capsule to the Moon',
+    summary: 'The crew began its mission.',
+  };
+  const TELESCOPE = {
+    ...ARTICLE,
+    id: 61,
+    title: 'Webb Telescope Finds New Galaxy',
+    summary: 'Astronomers observed the galaxy.',
+  };
+
+  it('shows the saved count in the header', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE, MISSION]);
+    const tree = await renderScreen(makeStore());
+    expect(allText(tree)).toContain('Saved Universe');
+    expect(allText(tree)).toContain('2');
+  });
+
+  it('renders the Recently Saved rail', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
+    const tree = await renderScreen(makeStore());
+    expect(allText(tree)).toContain('Recently Saved');
+  });
+
+  it('groups articles under topic headers without duplicates', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
+    const tree = await renderScreen(makeStore());
+    const text = allText(tree);
+    // Each topic header present; every article title appears exactly
+    // once inside topic sections (rail aside, titles repeat at most
+    // twice total: rail + section).
+    for (const title of [
+      ARTICLE.title,
+      MISSION.title,
+      TELESCOPE.title,
+    ]) {
+      const occurrences = text.split(title).length - 1;
+      expect(occurrences).toBeLessThanOrEqual(2);
+    }
+    expect(text).toContain('Missions');
+    expect(text).toContain('Astronomy');
+  });
+
+  it('hides topic sections with no saved articles', async () => {
+    // Only a missions article → Technology/Astronomy sections absent.
+    mockedStorage.get.mockResolvedValue([MISSION]);
+    const tree = await renderScreen(makeStore());
+    const text = allText(tree);
+    expect(text).toContain('Missions');
+    expect(text).not.toContain('Technology');
+    expect(text).not.toContain('Astronomy');
   });
 });

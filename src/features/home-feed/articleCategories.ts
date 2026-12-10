@@ -125,6 +125,53 @@ export function articleRelevanceScore(
  * selected id is excluded when alternatives exist so consecutive picks
  * differ. Called only from effects/handlers — never during render.
  */
+export type ArticleTopic = 'space' | 'astronomy' | 'missions' | 'technology';
+
+export const TOPIC_ORDER: ArticleTopic[] = [
+  'space',
+  'astronomy',
+  'missions',
+  'technology',
+];
+
+export const TOPIC_LABELS: Record<ArticleTopic, string> = {
+  space: 'Space',
+  astronomy: 'Astronomy',
+  missions: 'Missions',
+  technology: 'Technology',
+};
+
+/**
+ * Assigns an article to exactly one topic for grouped displays (e.g. the
+ * Saved Universe screen). Candidates are the topics the article matches;
+ * the winner is the highest relevance score (Missions/Technology have
+ * dedicated scorers, others score 0 and lose ties to earlier topics in
+ * TOPIC_FEEDBACK_ORDER). Articles matching nothing fall back to 'space'
+ * since the feed is space-science content. Deterministic — no randomness.
+ */
+const TOPIC_PREFERENCE: ArticleTopic[] = [
+  'missions',
+  'technology',
+  'astronomy',
+  'space',
+];
+
+export function bestArticleTopic(article: Article): ArticleTopic {
+  let best: ArticleTopic = 'space';
+  let bestScore = -1;
+  for (const topic of TOPIC_PREFERENCE) {
+    if (!articleMatchesCategory(article, topic)) {
+      continue;
+    }
+    const score = articleRelevanceScore(article, topic);
+    if (score > bestScore) {
+      best = topic;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 export function pickRandomFeaturedId(
   articles: Article[],
   category: ArticleCategory,
