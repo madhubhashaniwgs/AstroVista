@@ -86,8 +86,10 @@ function pressButton(
       : (text: string) => label.test(text);
   const target = tree.root
     .findAll(candidate => {
-      const label = candidate.props?.accessibilityLabel;
-      return typeof label === 'string' && match(label);
+      const candidateLabel = candidate.props?.accessibilityLabel;
+      return (
+        typeof candidateLabel === 'string' && match(candidateLabel)
+      );
     })[0];
   expect(target).toBeDefined();
   act(() => {
