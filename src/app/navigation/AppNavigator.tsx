@@ -14,6 +14,7 @@ import { FavouritesScreen } from '../../features/favourites/screens/FavouritesSc
 import { ArticleDetailsScreen } from '../../features/article-details/screens/ArticleDetailsScreen';
 import { HomeFeedScreen } from '../../features/home-feed/screens/HomeFeedScreen';
 import { LoginScreen } from '../../features/authentication/screens/LoginScreen';
+import { WelcomeScreen } from '../../features/authentication/screens/WelcomeScreen';
 import { RegisterScreen } from '../../features/authentication/screens/RegisterScreen';
 import { restoreSession } from '../../features/authentication/authSlice';
 import LogoutButton from '../../features/authentication/components/LogoutButton';
@@ -42,9 +43,14 @@ const headerOptions = {
 function AuthNavigator() {
   return (
     <AuthStack.Navigator
-      initialRouteName="Login"
+      initialRouteName="Welcome"
       screenOptions={headerOptions}
     >
+      <AuthStack.Screen
+        name="Welcome"
+        component={WelcomeScreen}
+        options={{ headerShown: false }}
+      />
       <AuthStack.Screen
         name="Login"
         component={LoginScreen}
