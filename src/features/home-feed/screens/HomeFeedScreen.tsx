@@ -615,7 +615,16 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           <Text style={styles.paginationErrorText}>
             {paginationError ?? 'Failed to load more articles.'}
           </Text>
-          <Text style={styles.paginationRetry}>Tap to retry</Text>
+          <View style={styles.paginationRetryRow}>
+            <Feather
+              name="refresh-cw"
+              size={14}
+              color={colors.primary.main}
+            />
+            <Text style={styles.paginationRetry} numberOfLines={1}>
+              Tap to retry
+            </Text>
+          </View>
         </Pressable>
       ) : null}
     </View>
@@ -808,6 +817,14 @@ const styles = StyleSheet.create({
     color: colors.error.main,
     textAlign: 'center',
   },
+  paginationRetryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[1],
+    marginTop: spacing[3],
+    paddingHorizontal: spacing[4],
+  },
   paginationRetry: {
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
@@ -815,6 +832,6 @@ const styles = StyleSheet.create({
     letterSpacing: letterSpacing.normal,
     color: colors.primary.main,
     textAlign: 'center',
-    marginTop: spacing[3],
+    flexShrink: 0,
   },
 });

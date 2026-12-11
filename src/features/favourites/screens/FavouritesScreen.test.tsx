@@ -15,6 +15,7 @@ import {
   clearFavourites,
 } from '../storage/favouriteStorage';
 import { FavouritesScreen } from './FavouritesScreen';
+import { CompactArticleCard } from '../../home-feed/components/CompactArticleCard';
 import type { Article } from '../../home-feed/types';
 
 jest.mock('@react-native-vector-icons/feather', () => 'Feather');
@@ -61,15 +62,30 @@ const ARTICLE: Article = {
   image_url: null,
   news_site: 'Space Daily',
   summary: 'A short summary of the article.',
-  published_at: '2026-12-01T00:00:00Z',
+  published_at: new Date().toISOString(),
   updated_at: '2026-12-01T00:00:00Z',
   featured: false,
   launches: [],
   events: [],
 };
 
-function makeArticle(id: number, title = `Article ${id}`): Article {
-  return { ...ARTICLE, id, title };
+function makeArticle(
+  id: number,
+  title = `Article ${id}`,
+  publishedAt?: string,
+): Article {
+  return {
+    ...ARTICLE,
+    id,
+    title,
+    published_at: publishedAt ?? ARTICLE.published_at,
+  };
+}
+
+function daysAgoIso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString();
 }
 
 function makeStore() {
@@ -170,27 +186,39 @@ describe('FavouritesScreen', () => {
     expect(allText(tree)).toContain('Unable to load favourites');
     expect(allText(tree)).toContain('storage offline');
 
-    await pressByLabel(tree, 'Retry');
+    // The retry label must stay on a single line.
+    const retryLabel = tree.root
+      .findAllByType(Text)
+      .find(node => node.props.children === 'Tap to retry');
+    expect(retryLabel?.props.numberOfLines).toBe(1);
+
+    await pressByLabel(tree, 'Tap to retry');
 
     expect(allText(tree)).toContain('James Webb Spots New Galaxy');
   });
 
   it('navigates to Details with only the article id', async () => {
-    mockedStorage.get.mockResolvedValue([ARTICLE]);
+    // Articles 7–8 are older than yesterday → they land in the compact
+    // main list while 1–6 fill the Recently Saved rail.
+    mockedStorage.get.mockResolvedValue(
+      Array.from({ length: 8 }, (_, i) =>
+        makeArticle(i + 1, `Article ${i + 1}`, daysAgoIso(i < 6 ? 0 : 5)),
+      ),
+    );
     const tree = await renderScreen(makeStore());
 
     const card = tree.root.findAll(
       node =>
         typeof node.props.onPress === 'function' &&
         node.props.accessibilityRole === 'button' &&
-        typeof node.props.accessibilityLabel !== 'string',
+        node.props.accessibilityLabel === 'Article 7',
     )[0];
     act(() => {
       card.props.onPress();
     });
 
     expect(mockNavigate).toHaveBeenCalledWith('Details', {
-      itemId: 42,
+      itemId: 7,
     });
   });
 
@@ -274,38 +302,137 @@ describe('Saved Universe layout', () => {
     expect(allText(tree)).toContain('2');
   });
 
+  it('shows each saved article exactly once', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
+    const tree = await renderScreen(makeStore());
+    const text = allText(tree);
+    for (const title of [
+      ARTICLE.title,
+      MISSION.title,
+      TELESCOPE.title,
+    ]) {
+      expect(text.split(title).length - 1).toBe(1);
+    }
+  });
+
+  it('renders the category filter chips', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE]);
+    const tree = await renderScreen(makeStore());
+    const text = allText(tree);
+    for (const label of ['All', 'Space', 'Astronomy', 'Missions', 'Technology']) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('filters the list when a category chip is selected', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
+    const tree = await renderScreen(makeStore());
+
+    await pressByLabel(tree, 'Missions');
+
+    const text = allText(tree);
+    expect(text).toContain(MISSION.title);
+    expect(text).not.toContain(ARTICLE.title);
+    expect(text).not.toContain(TELESCOPE.title);
+  });
+
   it('renders the Recently Saved rail', async () => {
     mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
     const tree = await renderScreen(makeStore());
     expect(allText(tree)).toContain('Recently Saved');
   });
 
-  it('groups articles under topic headers without duplicates', async () => {
+  it('puts all articles in Recently Saved and shows the remainder empty state for small collections', async () => {
     mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
     const tree = await renderScreen(makeStore());
     const text = allText(tree);
-    // Each topic header present; every article title appears exactly
-    // once inside topic sections (rail aside, titles repeat at most
-    // twice total: rail + section).
-    for (const title of [
-      ARTICLE.title,
-      MISSION.title,
-      TELESCOPE.title,
-    ]) {
-      const occurrences = text.split(title).length - 1;
-      expect(occurrences).toBeLessThanOrEqual(2);
+    expect(text).toContain('Recently Saved');
+    expect(text).toContain('Everything is featured above');
+    for (const title of [ARTICLE.title, MISSION.title, TELESCOPE.title]) {
+      expect(text.split(title).length - 1).toBe(1);
     }
-    expect(text).toContain('Missions');
-    expect(text).toContain('Astronomy');
   });
 
-  it('hides topic sections with no saved articles', async () => {
-    // Only a missions article → Technology/Astronomy sections absent.
-    mockedStorage.get.mockResolvedValue([MISSION]);
+  it('shows only the 6 newest in Recently Saved and the rest in the main list', async () => {
+    const articles = Array.from({ length: 8 }, (_, i) =>
+      makeArticle(i + 1, `Deep Article ${i + 1}`),
+    );
+    mockedStorage.get.mockResolvedValue(articles);
     const tree = await renderScreen(makeStore());
     const text = allText(tree);
-    expect(text).toContain('Missions');
-    expect(text).not.toContain('Technology');
-    expect(text).not.toContain('Astronomy');
+    // Newest six (3–8) appear once each; oldest two (1–2) appear once
+    // each in the compact list — nothing duplicated anywhere.
+    for (const a of articles) {
+      expect(text.split(a.title).length - 1).toBe(1);
+    }
+    expect(text).toContain('Deep Article 8');
+    expect(text).toContain('Deep Article 1');
+  });
+
+  it('includes yesterday-published articles in Recently Saved', async () => {
+    mockedStorage.get.mockResolvedValue([
+      makeArticle(1, 'Yesterday Galaxy', daysAgoIso(1)),
+      makeArticle(2, 'Ancient Comet', daysAgoIso(30)),
+    ]);
+    const tree = await renderScreen(makeStore());
+
+    const railCards = tree.root.findAllByType(CompactArticleCard);
+    expect(railCards).toHaveLength(1);
+    expect(railCards[0].props.article.title).toBe('Yesterday Galaxy');
+    // The old article appears only in the main list — exactly once overall.
+    const text = allText(tree);
+    expect(text.split('Ancient Comet').length - 1).toBe(1);
+    expect(text.split('Yesterday Galaxy').length - 1).toBe(1);
+  });
+
+  it('excludes future-dated articles from Recently Saved', async () => {
+    const future = new Date();
+    future.setDate(future.getDate() + 3);
+    mockedStorage.get.mockResolvedValue([
+      makeArticle(1, 'Future Story', future.toISOString()),
+      makeArticle(2, 'Today Story'),
+    ]);
+    const tree = await renderScreen(makeStore());
+
+    const railCards = tree.root.findAllByType(CompactArticleCard);
+    expect(railCards).toHaveLength(1);
+    expect(railCards[0].props.article.title).toBe('Today Story');
+    expect(allText(tree).split('Future Story').length - 1).toBe(1);
+  });
+
+  it('hides Recently Saved entirely when nothing is from today or yesterday', async () => {
+    mockedStorage.get.mockResolvedValue([
+      makeArticle(1, 'Old Mission One', daysAgoIso(10)),
+      makeArticle(2, 'Old Mission Two', daysAgoIso(20)),
+    ]);
+    const tree = await renderScreen(makeStore());
+
+    expect(allText(tree)).not.toContain('Recently Saved');
+    expect(tree.root.findAllByType(CompactArticleCard)).toHaveLength(0);
+    const text = allText(tree);
+    expect(text).toContain('Old Mission One');
+    expect(text).toContain('Old Mission Two');
+  });
+
+  it('applies category filtering to both Recently Saved and the main list', async () => {
+    mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
+    const tree = await renderScreen(makeStore());
+
+    await pressByLabel(tree, 'Missions');
+
+    const text = allText(tree);
+    expect(text).toContain(MISSION.title);
+    expect(text).not.toContain(ARTICLE.title);
+    expect(text).not.toContain(TELESCOPE.title);
+  });
+
+  it('shows an empty-filter state for a category with no saved articles', async () => {
+    mockedStorage.get.mockResolvedValue([MISSION]);
+    const tree = await renderScreen(makeStore());
+
+    await pressByLabel(tree, 'Technology');
+
+    expect(allText(tree)).toContain('Nothing saved in this topic');
+    expect(allText(tree)).not.toContain(MISSION.title);
   });
 });

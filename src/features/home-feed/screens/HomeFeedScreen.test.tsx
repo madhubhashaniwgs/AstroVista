@@ -308,6 +308,11 @@ describe('HomeFeedScreen pagination', () => {
 
     expect(allText(tree)).toContain('page failed');
     expect(allText(tree)).toContain('Tap to retry');
+    // The retry label must stay on a single line.
+    const retryLabel = tree.root
+      .findAllByType(Text)
+      .find(node => node.props.children === 'Tap to retry');
+    expect(retryLabel?.props.numberOfLines).toBe(1);
     expect(store.getState().homeFeed.articles).toHaveLength(10);
 
     await act(async () => {

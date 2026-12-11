@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,10 +18,21 @@ import type {
   RootStackParamList,
 } from '../../../app/navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
+import { CategoryChip } from '../../../components/ui/CategoryChip';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
-import { SectionHeader } from '../../../components/ui/SectionHeader';
+import { ArticleImage } from '../../home-feed/components/ArticleImage';
+import { CompactArticleCard } from '../../home-feed/components/CompactArticleCard';
+import {
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+  filterArticlesByCategory,
+  type ArticleCategory,
+} from '../../home-feed/articleCategories';
+import { formatPublishedDate } from '../../home-feed/articleFormat';
+import type { Article } from '../../home-feed/types';
 import { colors } from '../../../theme/tokens/colors';
+import { radius } from '../../../theme/tokens/radius';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -28,15 +40,6 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../../theme/tokens/typography';
-import {
-  bestArticleTopic,
-  TOPIC_LABELS,
-  TOPIC_ORDER,
-  type ArticleTopic,
-} from '../../home-feed/articleCategories';
-import { ArticleCard } from '../../home-feed/components/ArticleCard';
-import { CompactArticleCard } from '../../home-feed/components/CompactArticleCard';
-import type { Article } from '../../home-feed/types';
 import FavouriteButton from '../components/FavouriteButton';
 import {
   loadFavourites,
@@ -50,72 +53,67 @@ type FavouritesScreenProps = CompositeScreenProps<
   NativeStackScreenProps<RootStackParamList>
 >;
 
-/** Number of newest saves showcased in the Recently Saved rail. */
-const RECENT_COUNT = 6;
+const THUMB_SIZE = 88;
+
+/** True when published between start of yesterday and start of tomorrow (local time). */
+function isRecentArticle(article: Article): boolean {
+  const published = new Date(article.published_at).getTime();
+  if (Number.isNaN(published)) {
+    return false;
+  }
+  const startOfYesterday = new Date();
+  startOfYesterday.setHours(0, 0, 0, 0);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+  const startOfTomorrow = new Date(startOfYesterday);
+  startOfTomorrow.setDate(startOfTomorrow.getDate() + 2);
+  return published >= startOfYesterday.getTime() && published < startOfTomorrow.getTime();
+}
 
 type SavedRow =
-  | { key: string; kind: 'recent' }
-  | { key: string; kind: 'topic-header'; topic: ArticleTopic }
-  | { key: string; kind: 'article'; article: Article };
+  | { key: string; kind: 'article'; article: Article }
+  | { key: string; kind: 'empty-filter' };
 
-interface RecentRailProps {
-  articles: Article[];
+interface SavedArticleRowProps {
+  article: Article;
   onArticlePress: (itemId: number) => void;
 }
 
-const RecentRail = React.memo(function RecentRailComponent({
-  articles,
+/** Compact saved-article row: thumbnail, title, meta, heart. */
+const SavedArticleRow = React.memo(function SavedArticleRowComponent({
+  article,
   onArticlePress,
-}: RecentRailProps) {
+}: SavedArticleRowProps) {
   return (
-    <View style={styles.rail}>
-      <SectionHeader title="Recently Saved" />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.railContent}
+    <View style={styles.rowCard}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.rowPressable,
+          pressed && styles.rowPressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={article.title}
+        onPress={() => onArticlePress(article.id)}
       >
-        {articles.map(article => (
-          <CompactArticleCard
-            key={article.id}
-            article={article}
-            onPress={() => onArticlePress(article.id)}
-            favorite={<FavouriteButton article={article} size={28} />}
-          />
-        ))}
-      </ScrollView>
+        <ArticleImage
+          uri={article.image_url}
+          title={article.title}
+          style={styles.thumb}
+          iconSize={22}
+        />
+        <View style={styles.rowText}>
+          <Text style={styles.rowTitle} numberOfLines={2}>
+            {article.title}
+          </Text>
+          <Text style={styles.rowMeta} numberOfLines={1}>
+            {article.news_site} ·{' '}
+            {formatPublishedDate(article.published_at)}
+          </Text>
+        </View>
+      </Pressable>
+      <FavouriteButton article={article} size={30} />
     </View>
   );
 });
-
-interface SavedRowViewProps {
-  row: SavedRow;
-  recent: Article[];
-  onArticlePress: (itemId: number) => void;
-}
-
-function SavedRowView({ row, recent, onArticlePress }: SavedRowViewProps) {
-  switch (row.kind) {
-    case 'recent':
-      return (
-        <RecentRail articles={recent} onArticlePress={onArticlePress} />
-      );
-    case 'topic-header':
-      return (
-        <View style={styles.topicHeader}>
-          <SectionHeader title={TOPIC_LABELS[row.topic]} />
-        </View>
-      );
-    default:
-      return (
-        <ArticleCard
-          article={row.article}
-          onPress={() => onArticlePress(row.article.id)}
-          favorite={<FavouriteButton article={row.article} />}
-        />
-      );
-  }
-}
 
 export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   const dispatch = useAppDispatch();
@@ -123,6 +121,8 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   const articles = useAppSelector(selectFavouriteArticles);
   const status = useAppSelector(selectFavouritesStatus);
   const error = useAppSelector(selectFavouritesError);
+  const [selectedCategory, setSelectedCategory] =
+    useState<ArticleCategory>('all');
 
   // AppProviders already loads persisted favourites at startup; the thunk
   // condition makes this a no-op unless the initial load failed or has not
@@ -138,54 +138,76 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
     [navigation],
   );
 
-  // Saved order is append-order (persistence model unchanged); the newest
-  // saves sit at the end, so the rail shows the tail reversed.
-  const recent = useMemo(
-    () => articles.slice(-RECENT_COUNT).reverse(),
-    [articles],
+  // Category filter applies to both sections. Recently Saved shows up to
+  // 6 articles published today or yesterday (newest first); rail IDs are
+  // excluded from the main compact list so nothing repeats. Older saves
+  // stay exclusively in the main list.
+  const filteredArticles = useMemo(
+    () => filterArticlesByCategory(articles, selectedCategory),
+    [articles, selectedCategory],
   );
 
-  // Deterministic single-topic grouping: every saved article lands in
-  // exactly one topic via bestArticleTopic; empty topics are omitted.
+  const recentArticles = useMemo(
+    () =>
+      filteredArticles
+        .filter(isRecentArticle)
+        .sort(
+          (a, b) =>
+            new Date(b.published_at).getTime() -
+            new Date(a.published_at).getTime(),
+        )
+        .slice(0, 6),
+    [filteredArticles],
+  );
+  const recentIds = useMemo(
+    () => new Set(recentArticles.map(a => a.id)),
+    [recentArticles],
+  );
+
+  const visibleArticles = useMemo(
+    () => filteredArticles.filter(a => !recentIds.has(a.id)),
+    [filteredArticles, recentIds],
+  );
+
   const rows = useMemo<SavedRow[]>(() => {
-    const result: SavedRow[] = [{ key: 'recent', kind: 'recent' }];
-    const byTopic = new Map<ArticleTopic, Article[]>();
-    for (const article of articles) {
-      const topic = bestArticleTopic(article);
-      const list = byTopic.get(topic) ?? [];
-      list.push(article);
-      byTopic.set(topic, list);
+    if (visibleArticles.length === 0) {
+      return [{ key: 'empty-filter', kind: 'empty-filter' }];
     }
-    for (const topic of TOPIC_ORDER) {
-      const group = byTopic.get(topic);
-      if (!group || group.length === 0) {
-        continue;
-      }
-      result.push({
-        key: `topic-${topic}`,
-        kind: 'topic-header',
-        topic,
-      });
-      for (const article of group) {
-        result.push({
-          key: `article-${article.id}`,
-          kind: 'article',
-          article,
-        });
-      }
-    }
-    return result;
-  }, [articles]);
+    return visibleArticles.map(article => ({
+      key: `article-${article.id}`,
+      kind: 'article' as const,
+      article,
+    }));
+  }, [visibleArticles]);
 
   const renderRow = useCallback(
-    ({ item }: { item: SavedRow }) => (
-      <SavedRowView
-        row={item}
-        recent={recent}
-        onArticlePress={handleArticlePress}
-      />
-    ),
-    [recent, handleArticlePress],
+    ({ item }: { item: SavedRow }) => {
+      if (item.kind === 'empty-filter') {
+        return (
+          <EmptyState
+            icon="star"
+            title={
+              recentArticles.length > 0
+                ? 'Everything is featured above'
+                : 'Nothing saved in this topic'
+            }
+            message={
+              recentArticles.length > 0
+                ? 'All matching saves are in Recently Saved.'
+                : 'Try another category or save more discoveries from Home.'
+            }
+            style={styles.emptyFilter}
+          />
+        );
+      }
+      return (
+        <SavedArticleRow
+          article={item.article}
+          onArticlePress={handleArticlePress}
+        />
+      );
+    },
+    [handleArticlePress, recentArticles.length],
   );
 
   const keyExtractor = useCallback((item: SavedRow) => item.key, []);
@@ -201,14 +223,39 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   if (status === 'failed' && articles.length === 0) {
     return (
       <View style={styles.screen}>
-        <EmptyState
-          title="Unable to load favourites"
-          message={error ?? 'Something went wrong.'}
-          actionLabel="Retry"
-          onAction={() => {
-            dispatch(loadFavourites());
-          }}
-        />
+        <View style={styles.errorContainer}>
+          <View style={styles.errorIconBadge}>
+            <Feather
+              name="wifi-off"
+              size={26}
+              color={colors.error.main}
+            />
+          </View>
+          <Text style={styles.errorTitle}>Unable to load favourites</Text>
+          <Text style={styles.errorMessage}>
+            {error ?? 'Something went wrong.'}
+          </Text>
+          <Pressable
+            onPress={() => {
+              dispatch(loadFavourites());
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Tap to retry"
+            style={({ pressed }) => [
+              styles.retryRow,
+              pressed && styles.retryRowPressed,
+            ]}
+          >
+            <Feather
+              name="refresh-cw"
+              size={14}
+              color={colors.primary.main}
+            />
+            <Text style={styles.retryText} numberOfLines={1}>
+              Tap to retry
+            </Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -236,26 +283,63 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
       keyExtractor={keyExtractor}
       renderItem={renderRow}
       ListHeaderComponent={
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.title}>Saved Universe</Text>
-            <Text style={styles.subtitle}>
-              Your personal collection of cosmic discoveries.
-            </Text>
+        <View>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={styles.title}>Saved Universe</Text>
+              <Text style={styles.subtitle}>
+                Your personal collection of cosmic discoveries.
+              </Text>
+            </View>
+            <View style={styles.countBadge}>
+              <Feather
+                name="star"
+                size={14}
+                color={colors.accent.violet.light}
+              />
+              <Text style={styles.countText}>{articles.length}</Text>
+            </View>
           </View>
-          <View style={styles.countBadge}>
-            <Feather
-              name="star"
-              size={14}
-              color={colors.accent.violet.light}
-            />
-            <Text style={styles.countText}>{articles.length}</Text>
-          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {CATEGORY_ORDER.map(category => (
+              <CategoryChip
+                key={category}
+                label={CATEGORY_LABELS[category]}
+                selected={category === selectedCategory}
+                onPress={() => setSelectedCategory(category)}
+              />
+            ))}
+          </ScrollView>
+          {recentArticles.length > 0 ? (
+            <>
+              <Text style={styles.railTitle}>Recently Saved</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipRow}
+              >
+                {recentArticles.map(article => (
+                  <CompactArticleCard
+                    key={article.id}
+                    article={article}
+                    onPress={() => handleArticlePress(article.id)}
+                    favorite={
+                      <FavouriteButton article={article} size={28} />
+                    }
+                  />
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
         </View>
       }
       showsVerticalScrollIndicator={false}
-      initialNumToRender={8}
-      maxToRenderPerBatch={5}
+      initialNumToRender={10}
+      maxToRenderPerBatch={8}
       windowSize={7}
       updateCellsBatchingPeriod={50}
       removeClippedSubviews={false}
@@ -275,7 +359,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing[4],
+    marginBottom: spacing[3],
   },
   headerText: {
     flex: 1,
@@ -302,7 +386,7 @@ const styles = StyleSheet.create({
     gap: spacing[1],
     paddingHorizontal: spacing[3],
     paddingVertical: spacing[2],
-    borderRadius: 999,
+    borderRadius: radius.full,
     backgroundColor: colors.accent.violet.dark,
     borderWidth: 1,
     borderColor: colors.accent.violet.main,
@@ -312,15 +396,121 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     color: colors.accent.violet.light,
   },
-  rail: {
-    marginBottom: spacing[2],
-  },
-  railContent: {
-    gap: spacing[3],
+  chipRow: {
+    gap: spacing[2],
+    paddingBottom: spacing[3],
     paddingRight: spacing[4],
   },
-  topicHeader: {
-    marginTop: spacing[5],
+  railTitle: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.bold,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.wide,
+    color: colors.text.secondary,
+    textTransform: 'uppercase',
     marginBottom: spacing[3],
+  },
+  emptyFilter: {
+    paddingVertical: spacing[10],
+  },
+  errorContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing[6],
+  },
+  errorIconBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(248, 113, 113, 0.15)',
+    marginBottom: spacing[4],
+  },
+  errorTitle: {
+    fontSize: fontSizes.lg,
+    fontWeight: fontWeights.semibold,
+    lineHeight: lineHeights.lg,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.primary,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    marginTop: spacing[2],
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.regular,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.secondary,
+    textAlign: 'center',
+  },
+  retryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[1],
+    marginTop: spacing[5],
+    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[6],
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    backgroundColor: colors.surface.secondary,
+    minWidth: 140,
+  },
+  retryRowPressed: {
+    opacity: 0.75,
+  },
+  retryText: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.primary.main,
+    flexShrink: 0,
+  },
+  rowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface.secondary,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    padding: spacing[3],
+    marginBottom: spacing[3],
+    gap: spacing[3],
+  },
+  rowPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+  },
+  rowPressed: {
+    opacity: 0.75,
+  },
+  thumb: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: radius.lg,
+  },
+  rowText: {
+    flex: 1,
+  },
+  rowTitle: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.primary,
+    marginBottom: spacing[1],
+  },
+  rowMeta: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.medium,
+    lineHeight: lineHeights.xs,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.tertiary,
   },
 });
