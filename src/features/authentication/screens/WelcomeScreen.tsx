@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useMemo, useEffect, useRef } from 'react';
 import {
   Animated,
   Easing,
@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { AuthStackParamList } from '../../../app/navigation/types';
 import { Button } from '../../../components/ui/Button';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -22,6 +21,8 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../../theme/tokens/typography';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 // Real deep-space photography — APOD "Deep Andromeda" star field,
 // bundled locally so the hero never depends on a remote fetch.
@@ -51,6 +52,8 @@ const TWINKLE_STARS = [
  * uses RN's built-in Animated API — no extra dependencies.
  */
 export function WelcomeScreen({ navigation }: WelcomeScreenProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
 
   // Ken Burns: gentle scale + drift over ~20s, alternating direction.
@@ -247,6 +250,8 @@ export function WelcomeScreen({ navigation }: WelcomeScreenProps) {
 }
 
 function TwinkleStar({ spec }: { spec: (typeof TWINKLE_STARS)[number] }) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const opacity = useRef(new Animated.Value(0.25)).current;
   useEffect(() => {
     const anim = Animated.loop(
@@ -286,7 +291,8 @@ function TwinkleStar({ spec }: { spec: (typeof TWINKLE_STARS)[number] }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background.primary,
@@ -348,7 +354,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     lineHeight: lineHeights.xl,
     letterSpacing: letterSpacing.tight,
-    color: colors.text.primary,
+    color: '#F8FAFC',
   },
   spacer: {
     flex: 1,
@@ -358,7 +364,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     lineHeight: lineHeights['3xl'],
     letterSpacing: letterSpacing.tight,
-    color: colors.text.primary,
+    color: '#F8FAFC',
     marginBottom: spacing[3],
   },
   description: {
@@ -366,7 +372,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.lg,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.secondary,
+    color: 'rgba(248, 250, 252, 0.85)',
     marginBottom: spacing[6],
     maxWidth: 340,
   },
@@ -387,10 +393,10 @@ const styles = StyleSheet.create({
   linkText: {
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
-    color: colors.primary.main,
+    color: '#BAE6FD',
   },
   linkDivider: {
     fontSize: fontSizes.sm,
-    color: colors.text.tertiary,
+    color: 'rgba(248, 250, 252, 0.5)',
   },
 });

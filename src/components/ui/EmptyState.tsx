@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
-import { colors } from '../../theme/tokens/colors';
+import { useThemeColors } from '../../theme/ThemeContext';
 import { spacing } from '../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -36,6 +36,7 @@ export function EmptyState({
   style,
   icon,
 }: EmptyStateProps) {
+  const colors = useThemeColors();
   return (
     <View
       style={[styles.container, style]}
@@ -47,8 +48,8 @@ export function EmptyState({
           <Feather name={icon} size={28} color={colors.primary.main} />
         </View>
       ) : null}
-      <Text style={styles.title}>{title}</Text>
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <Text style={[styles.title, { color: colors.text.primary }]}>{title}</Text>
+      {message ? <Text style={[styles.message, { color: colors.text.secondary }]}>{message}</Text> : null}
       {actionLabel && onAction ? (
         <Button
           title={actionLabel}
@@ -81,7 +82,6 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.semibold,
     lineHeight: lineHeights.lg,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.primary,
     textAlign: 'center',
   },
   message: {
@@ -90,7 +90,6 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.md,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.secondary,
     textAlign: 'center',
   },
   action: {

@@ -7,6 +7,8 @@ import { Provider } from 'react-redux';
 import authReducer, { type AuthState } from '../../features/authentication/authSlice';
 import type { AuthenticatedUser } from '../../features/authentication/types';
 import { HomeHeaderRight } from './AppNavigator';
+import { ThemeProvider, useTheme } from '../../theme/ThemeContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.mock('@react-native-vector-icons/feather', () => 'Feather');
 
@@ -56,13 +58,26 @@ function makeStore(auth: Partial<AuthState>) {
   });
 }
 
+function ThemeProbe() {
+  const { preference, scheme } = useTheme();
+  return (
+    <>
+      <Text testID="pref">{preference}</Text>
+      <Text testID="scheme">{scheme}</Text>
+    </>
+  );
+}
+
 async function renderHeader(store: ReturnType<typeof makeStore>) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = ReactTestRenderer.create(
-      <Provider store={store}>
-        <HomeHeaderRight />
-      </Provider>,
+      <ThemeProvider>
+        <Provider store={store}>
+          <HomeHeaderRight />
+          <ThemeProbe />
+        </Provider>
+      </ThemeProvider>,
     );
   });
   return tree;
@@ -96,5 +111,61 @@ describe('HomeHeaderRight greeting', () => {
     const text = greetingText(tree);
     expect(text).not.toContain('Hi,');
     expect(text).toContain('Logout');
+  });
+
+  it('toggles theme from system to the opposite of the resolved scheme', async () => {
+    const tree = await renderHeader(makeStore({ user: USER }));
+    const scheme = tree.root.findByProps({ testID: 'scheme' }).props.children;
+    const toggle = tree.root.findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel.includes('mode'),
+    )[0];
+    expect(toggle.props.accessibilityLabel).toBe(
+      scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+    );
+
+    await act(async () => {
+      toggle.props.onPress();
+    });
+
+    const nextScheme =
+      tree.root.findByProps({ testID: 'scheme' }).props.children;
+    expect(nextScheme).not.toBe(scheme);
+    expect(
+      tree.root.findByProps({ testID: 'pref' }).props.children,
+    ).toBe(nextScheme);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@astrovista/theme-preference',
+      nextScheme,
+    );
+  });
+
+  it('toggles back to the previous explicit preference', async () => {
+    const tree = await renderHeader(makeStore({ user: USER }));
+    const toggle = tree.root.findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel.includes('mode'),
+    )[0];
+
+    await act(async () => {
+      toggle.props.onPress();
+    });
+    await act(async () => {
+      tree.root
+        .findAll(
+          node =>
+            node.props.accessibilityRole === 'button' &&
+            typeof node.props.accessibilityLabel === 'string' &&
+            node.props.accessibilityLabel.includes('mode'),
+        )[0]
+        .props.onPress();
+    });
+
+    const pref = tree.root.findByProps({ testID: 'pref' }).props.children;
+    expect(['light', 'dark']).toContain(pref);
   });
 });

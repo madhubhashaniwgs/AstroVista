@@ -7,7 +7,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors } from '../../theme/tokens/colors';
+import { useThemeColors } from '../../theme/ThemeContext';
 import { radius } from '../../theme/tokens/radius';
 import { spacing } from '../../theme/tokens/spacing';
 import {
@@ -32,6 +32,7 @@ export function CategoryChip({
   disabled = false,
   style,
 }: CategoryChipProps) {
+  const colors = useThemeColors();
   return (
     <Pressable
       onPress={onPress}
@@ -46,14 +47,20 @@ export function CategoryChip({
       android_ripple={{ color: 'rgba(255, 255, 255, 0.12)' }}
       style={({ pressed }) => [
         styles.chip,
-        selected ? styles.chipSelected : styles.chipDefault,
+        selected
+          ? [styles.chipSelected, { backgroundColor: colors.primary.main, borderColor: colors.primary.main }]
+          : [styles.chipDefault, { backgroundColor: colors.surface.secondary, borderColor: colors.border.subtle }],
         disabled && styles.chipDisabled,
         pressed && !disabled && styles.chipPressed,
         style,
       ]}
     >
       <Text
-        style={[styles.label, selected && styles.labelSelected]}
+        style={[
+          styles.label,
+          { color: selected ? colors.text.inverse : colors.text.secondary },
+          selected && styles.labelSelected,
+        ]}
         numberOfLines={1}
       >
         {label}
@@ -73,13 +80,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipDefault: {
-    backgroundColor: colors.surface.secondary,
-    borderColor: colors.border.subtle,
-  },
+      },
   chipSelected: {
-    backgroundColor: colors.primary.main,
-    borderColor: colors.primary.main,
-  },
+      },
   chipDisabled: {
     opacity: 0.5,
   },
@@ -90,10 +93,8 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.medium,
     lineHeight: lineHeights.sm,
-    color: colors.text.secondary,
   },
   labelSelected: {
-    color: colors.text.inverse,
     fontWeight: fontWeights.semibold,
   },
 });

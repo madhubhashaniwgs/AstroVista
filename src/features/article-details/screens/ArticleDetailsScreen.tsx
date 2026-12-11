@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import {
   Linking,
   ScrollView,
@@ -16,7 +16,6 @@ import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
 import { ArticleImage } from '../../home-feed/components/ArticleImage';
-import { colors } from '../../../theme/tokens/colors';
 import { radius } from '../../../theme/tokens/radius';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
@@ -31,6 +30,8 @@ import {
 } from '../../home-feed/articleFormat';
 import { fetchArticleDetails } from '../articleDetailsSlice';
 import FavouriteButton from '../../favourites/components/FavouriteButton';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 type ArticleDetailsScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -42,6 +43,8 @@ const HERO_HEIGHT = 300;
 export function ArticleDetailsScreen({
   route,
 }: ArticleDetailsScreenProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { itemId } = route.params;
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
@@ -170,7 +173,8 @@ export function ArticleDetailsScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background.primary,

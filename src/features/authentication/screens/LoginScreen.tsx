@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -7,7 +7,6 @@ import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -22,6 +21,8 @@ import {
   type LoginFormErrors,
   type LoginFormValues,
 } from '../validation';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 type LoginScreenProps = NativeStackScreenProps<
   AuthStackParamList,
@@ -29,6 +30,8 @@ type LoginScreenProps = NativeStackScreenProps<
 >;
 
 export function LoginScreen({ navigation }: LoginScreenProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const status = useAppSelector(state => state.auth.status);
   const authError = useAppSelector(state => state.auth.error);
@@ -126,7 +129,8 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   form: {
     gap: spacing[4],
   },

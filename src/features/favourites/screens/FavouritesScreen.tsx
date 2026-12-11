@@ -31,7 +31,6 @@ import {
 } from '../../home-feed/articleCategories';
 import { formatPublishedDate } from '../../home-feed/articleFormat';
 import type { Article } from '../../home-feed/types';
-import { colors } from '../../../theme/tokens/colors';
 import { radius } from '../../../theme/tokens/radius';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
@@ -47,6 +46,8 @@ import {
   selectFavouritesError,
   selectFavouritesStatus,
 } from '../favouritesSlice';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 type FavouritesScreenProps = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Favourites'>,
@@ -83,6 +84,8 @@ const SavedArticleRow = React.memo(function SavedArticleRowComponent({
   article,
   onArticlePress,
 }: SavedArticleRowProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.rowCard}>
       <Pressable
@@ -116,6 +119,8 @@ const SavedArticleRow = React.memo(function SavedArticleRowComponent({
 });
 
 export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const articles = useAppSelector(selectFavouriteArticles);
@@ -207,7 +212,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
         />
       );
     },
-    [handleArticlePress, recentArticles.length],
+    [handleArticlePress, recentArticles.length, styles],
   );
 
   const keyExtractor = useCallback((item: SavedRow) => item.key, []);
@@ -347,7 +352,8 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background.primary,

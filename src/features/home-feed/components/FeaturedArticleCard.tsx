@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
 import { Card } from '../../../components/ui/Card';
 import { ArticleImage } from './ArticleImage';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -14,6 +13,8 @@ import {
 } from '../../../theme/tokens/typography';
 import type { Article } from '../types';
 import { formatPublishedDate } from '../articleFormat';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 export interface FeaturedArticleCardProps {
   article: Article;
@@ -33,6 +34,8 @@ export function FeaturedArticleCard({
   onPress,
   favorite,
 }: FeaturedArticleCardProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
       <View style={styles.imageWrap}>
@@ -59,7 +62,7 @@ export function FeaturedArticleCard({
               <Feather
                 name="globe"
                 size={12}
-                color={colors.text.secondary}
+                color='rgba(248, 250, 252, 0.8)'
               />
               <Text style={styles.metaText} numberOfLines={1}>
                 {article.news_site}
@@ -69,7 +72,7 @@ export function FeaturedArticleCard({
               <Feather
                 name="calendar"
                 size={12}
-                color={colors.text.secondary}
+                color='rgba(248, 250, 252, 0.8)'
               />
               <Text style={styles.metaText}>
                 {formatPublishedDate(article.published_at)}
@@ -82,7 +85,8 @@ export function FeaturedArticleCard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   card: {
     overflow: 'hidden',
     marginBottom: spacing[4],
@@ -120,7 +124,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     lineHeight: lineHeights.xl,
     letterSpacing: letterSpacing.tight,
-    color: colors.text.primary,
+    color: '#F8FAFC',
     marginBottom: spacing[2],
   },
   metaRow: {
@@ -139,7 +143,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.medium,
     lineHeight: lineHeights.xs,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.secondary,
+    color: 'rgba(248, 250, 252, 0.85)',
     flexShrink: 1,
   },
 });

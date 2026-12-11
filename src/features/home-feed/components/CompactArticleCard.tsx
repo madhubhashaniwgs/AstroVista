@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '../../../components/ui/Card';
 import { ArticleImage } from './ArticleImage';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -13,6 +12,8 @@ import {
 } from '../../../theme/tokens/typography';
 import type { Article } from '../types';
 import { formatPublishedDate } from '../articleFormat';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 export interface CompactArticleCardProps {
   article: Article;
@@ -32,6 +33,8 @@ export function CompactArticleCard({
   onPress,
   favorite,
 }: CompactArticleCardProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
       <View style={styles.row}>
@@ -65,7 +68,8 @@ export function CompactArticleCard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   card: {
     overflow: 'hidden',
     width: 260,

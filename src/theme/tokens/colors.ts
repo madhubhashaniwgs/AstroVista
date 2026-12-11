@@ -63,4 +63,82 @@ export const colors = {
   },
 } as const;
 
-export type Colors = typeof colors;
+type Widen<T> = {
+  [K in keyof T]: T[K] extends string ? string : Widen<T[K]>;
+};
+
+export type Colors = Widen<typeof colors>;
+
+export type ColorScheme = 'light' | 'dark';
+
+/**
+ * Light palette — intentionally designed (not an inversion): soft slate
+ * surfaces, deep-navy text, and the same brand accent hues adjusted for
+ * contrast on light backgrounds.
+ */
+export const lightColors: Colors = {
+  background: {
+    primary: '#F1F5F9',
+    secondary: '#E2E8F0',
+    elevated: '#FFFFFF',
+  },
+  surface: {
+    primary: '#FFFFFF',
+    secondary: '#F1F5F9',
+    tertiary: '#E2E8F0',
+  },
+  primary: {
+    main: '#0284C7',
+    light: '#38BDF8',
+    dark: '#0369A1',
+  },
+  text: {
+    primary: '#0F172A',
+    secondary: '#334155',
+    tertiary: '#64748B',
+    disabled: '#94A3B8',
+    inverse: '#F8FAFC',
+  },
+  border: {
+    subtle: '#E2E8F0',
+    default: '#CBD5E1',
+    strong: '#94A3B8',
+  },
+  success: {
+    main: '#059669',
+    light: '#34D399',
+    dark: '#047857',
+  },
+  error: {
+    main: '#DC2626',
+    light: '#F87171',
+    dark: '#B91C1C',
+  },
+  warning: {
+    main: '#D97706',
+    light: '#FBBF24',
+    dark: '#B45309',
+  },
+  accent: {
+    violet: {
+      main: '#7C3AED',
+      light: '#8B5CF6',
+      dark: '#6D28D9',
+    },
+    indigo: {
+      main: '#4F46E5',
+      light: '#6366F1',
+      dark: '#4338CA',
+    },
+  },
+  overlay: {
+    scrim: 'rgba(15, 23, 42, 0.35)',
+    scrimStrong: 'rgba(15, 23, 42, 0.6)',
+    glass: 'rgba(15, 23, 42, 0.06)',
+    glassStrong: 'rgba(15, 23, 42, 0.12)',
+  },
+};
+
+export function getColors(scheme: ColorScheme): Colors {
+  return scheme === 'light' ? lightColors : colors;
+}

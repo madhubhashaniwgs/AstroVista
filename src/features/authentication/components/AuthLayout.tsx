@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ImageBackground,
   KeyboardAvoidingView,
@@ -11,7 +11,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -19,6 +18,8 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../../theme/tokens/typography';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 // Same deep-space photograph as the Welcome screen (APOD, public domain).
 // public domain) — local asset, no remote dependency.
@@ -42,6 +43,8 @@ export function AuthLayout({
   heading,
   subheading,
 }: AuthLayoutProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
 
   return (
@@ -65,7 +68,7 @@ export function AuthLayout({
       >
         <View style={styles.brandRow}>
           <View style={styles.brandBadge}>
-            <Feather name="star" size={20} color={colors.primary.main} />
+            <Feather name="star" size={20} color='#C4B5FD' />
           </View>
           <View>
             <Text style={styles.brandName}>AstroVista</Text>
@@ -85,7 +88,8 @@ export function AuthLayout({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background.primary,
@@ -126,14 +130,14 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     lineHeight: lineHeights.xl,
     letterSpacing: letterSpacing.tight,
-    color: colors.text.primary,
+    color: '#F8FAFC',
   },
   brandTagline: {
     fontSize: fontSizes.xs,
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.xs,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.secondary,
+    color: 'rgba(248, 250, 252, 0.8)',
   },
   card: {
     backgroundColor: colors.surface.primary,

@@ -8,7 +8,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors } from '../../theme/tokens/colors';
 import { spacing } from '../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -16,6 +15,7 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../theme/tokens/typography';
+import { useThemeColors } from '../../theme/ThemeContext';
 
 export interface SectionHeaderProps {
   title: string;
@@ -33,12 +33,17 @@ export function SectionHeader({
   onAction,
   style,
 }: SectionHeaderProps) {
+  const colors = useThemeColors();
   return (
     <View style={[styles.container, style]}>
       <View style={styles.textGroup}>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.title, { color: colors.text.primary }]}>
+          {title}
+        </Text>
         {subtitle ? (
-          <Text style={styles.subtitle}>{subtitle}</Text>
+          <Text style={[styles.subtitle, { color: colors.text.tertiary }]}>
+            {subtitle}
+          </Text>
         ) : null}
       </View>
       {actionLabel && onAction ? (
@@ -49,7 +54,9 @@ export function SectionHeader({
           hitSlop={8}
           android_ripple={{ color: 'rgba(255, 255, 255, 0.1)' }}
         >
-          <Text style={styles.action}>{actionLabel}</Text>
+          <Text style={[styles.action, { color: colors.primary.main }]}>
+            {actionLabel}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -72,7 +79,6 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     lineHeight: lineHeights.xl,
     letterSpacing: letterSpacing.tight,
-    color: colors.text.primary,
   },
   subtitle: {
     marginTop: spacing[1],
@@ -80,13 +86,11 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.sm,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.tertiary,
   },
   action: {
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
     lineHeight: lineHeights.sm,
     letterSpacing: letterSpacing.normal,
-    color: colors.primary.main,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState  } from 'react';
 import {
   Image,
   StyleSheet,
@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
-import { colors } from '../../../theme/tokens/colors';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 export interface ArticleImageProps {
   /** Remote image URL; null/empty renders the branded placeholder. */
@@ -33,6 +34,8 @@ export function ArticleImage({
   style,
   iconSize = 28,
 }: ArticleImageProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [failed, setFailed] = useState(false);
   const hasUri = typeof uri === 'string' && uri.trim().length > 0;
 
@@ -55,7 +58,8 @@ export function ArticleImage({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   container: {
     position: 'relative',
     overflow: 'hidden',

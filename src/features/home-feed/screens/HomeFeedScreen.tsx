@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useMemo, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -22,7 +22,6 @@ import type {
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -50,6 +49,8 @@ import {
   type ArticleCategory,
 } from '../articleCategories';
 import FavouriteButton from '../../favourites/components/FavouriteButton';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 interface ArticleRowProps {
   article: Article;
@@ -118,6 +119,8 @@ const TrendingRail = React.memo(function TrendingRailComponent({
   articles,
   onArticlePress,
 }: TrendingRailProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(
     null,
   );
@@ -381,6 +384,8 @@ function FeedHeader({
   selectedCategory,
   onSelectCategory,
 }: FeedHeaderProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View>
       <WelcomeHeader />
@@ -403,6 +408,8 @@ function FeedHeader({
 }
 
 function WelcomeHeader() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.welcome}>
       <View style={styles.welcomeIcon}>
@@ -424,6 +431,8 @@ type HomeFeedScreenProps = CompositeScreenProps<
 >;
 
 export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const {
@@ -542,7 +551,7 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           );
       }
     },
-    [handleArticlePress],
+    [handleArticlePress, styles],
   );
 
   const keyExtractor = useCallback((item: FeedRow) => item.key, []);
@@ -685,7 +694,8 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background.primary,

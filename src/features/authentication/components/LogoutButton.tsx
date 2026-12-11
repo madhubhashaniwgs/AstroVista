@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useMemo, useCallback, useState  } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -8,7 +8,8 @@ import {
 import Feather from '@react-native-vector-icons/feather';
 
 import { useAppDispatch } from '../../../app/store/hooks';
-import { colors } from '../../../theme/tokens/colors';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import { logoutUser } from '../authSlice';
 
@@ -18,6 +19,8 @@ import { logoutUser } from '../authSlice';
  * failure an alert warns without claiming credentials were removed.
  */
 export default function LogoutButton() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -63,7 +66,8 @@ export default function LogoutButton() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   button: {
     width: 40,
     height: 40,

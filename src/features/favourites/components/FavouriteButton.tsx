@@ -1,9 +1,10 @@
-import React, { useCallback } from 'react';
+import React, { useMemo, useCallback  } from 'react';
 import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
-import { colors } from '../../../theme/tokens/colors';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 import type { Article } from '../../home-feed/types';
 import {
   addFavourite,
@@ -26,6 +27,8 @@ export default function FavouriteButton({
   article,
   size = 36,
 }: FavouriteButtonProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const isFavourite = useAppSelector(selectIsFavourite(article.id));
 
@@ -84,7 +87,8 @@ export default function FavouriteButton({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   button: {
     alignItems: 'center',
     justifyContent: 'center',

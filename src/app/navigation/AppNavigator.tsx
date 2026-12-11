@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useEffect } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,8 +21,12 @@ import { restoreSession } from '../../features/authentication/authSlice';
 import LogoutButton from '../../features/authentication/components/LogoutButton';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { LoadingState } from '../../components/ui/LoadingState';
-import { colors } from '../../theme';
 import { fontSizes, fontWeights } from '../../theme/tokens/typography';
+import {
+  useTheme,
+  useThemeColors,
+} from '../../theme/ThemeContext';
+import type { Colors } from '../../theme/tokens/colors';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -30,7 +34,8 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 const TAB_BAR_HEIGHT = 60;
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -43,24 +48,42 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     flexShrink: 1,
   },
+  themeToggle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeTogglePressed: {
+    backgroundColor: colors.surface.secondary,
+    opacity: 0.8,
+  },
 });
 
-const headerOptions = {
-  headerStyle: { backgroundColor: colors.background.secondary },
-  headerTintColor: colors.text.primary,
+const makeHeaderOptions = (colors: Colors, isLight: boolean) => ({
+  headerStyle: {
+    // Light mode gets a soft blue header that also sits behind the
+    // Android status bar inset; dark mode keeps the navy chrome.
+    backgroundColor: isLight ? '#DCEEFF' : colors.background.secondary,
+  },
+  headerTintColor: isLight ? '#0F172A' : colors.text.primary,
   headerTitleStyle: {
     fontSize: fontSizes.lg,
     fontWeight: fontWeights.semibold,
-    color: colors.text.primary,
+    color: isLight ? '#0F172A' : colors.text.primary,
   },
   headerShadowVisible: false,
-};
+});
 
 function AuthNavigator() {
+  const colors = useThemeColors();
+  const { scheme } = useTheme();
+  const themedHeaderOptions = useMemo(() => makeHeaderOptions(colors, scheme === 'light'), [colors, scheme]);
   return (
     <AuthStack.Navigator
       initialRouteName="Welcome"
-      screenOptions={headerOptions}
+      screenOptions={themedHeaderOptions}
     >
       <AuthStack.Screen
         name="Welcome"
@@ -82,8 +105,18 @@ function AuthNavigator() {
 }
 
 export function HomeHeaderRight() {
+  const colors = useThemeColors();
+  const { preference, scheme, setPreference } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const user = useAppSelector(state => state.auth.user);
   const displayName = user?.firstName || user?.username || null;
+
+  // Toggle resolves 'system' to the opposite of the *current* appearance on
+  // first tap, then pins an explicit light/dark preference afterwards.
+  const isDark = scheme === 'dark';
+  const handleThemeToggle = () => {
+    setPreference(isDark ? 'light' : 'dark');
+  };
 
   return (
     <View style={styles.headerRight}>
@@ -96,18 +129,44 @@ export function HomeHeaderRight() {
           Hi, {displayName}
         </Text>
       ) : null}
+      <Pressable
+        onPress={handleThemeToggle}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isDark ? 'Switch to light mode' : 'Switch to dark mode'
+        }
+        accessibilityHint={
+          preference === 'system'
+            ? 'Currently following system appearance'
+            : undefined
+        }
+        hitSlop={8}
+        style={({ pressed }) => [
+          styles.themeToggle,
+          pressed && styles.themeTogglePressed,
+        ]}
+      >
+        <Feather
+          name={isDark ? 'sun' : 'moon'}
+          size={20}
+          color={colors.text.primary}
+        />
+      </Pressable>
       <LogoutButton />
     </View>
   );
 }
 
 function MainTabNavigator() {
+  const colors = useThemeColors();
+  const { scheme } = useTheme();
+  const themedHeaderOptions = useMemo(() => makeHeaderOptions(colors, scheme === 'light'), [colors, scheme]);
   const insets = useSafeAreaInsets();
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        ...headerOptions,
+        ...themedHeaderOptions,
         tabBarActiveTintColor: colors.primary.main,
         tabBarInactiveTintColor: colors.text.tertiary,
         tabBarLabelStyle: {
@@ -121,8 +180,7 @@ function MainTabNavigator() {
           paddingBottom: insets.bottom,
         },
         tabBarIcon: ({ color, size }) => {
-          const iconName =
-            route.name === 'Home' ? 'home' : 'heart';
+          const iconName = route.name === 'Home' ? 'home' : 'heart';
           return <Feather name={iconName} color={color} size={size} />;
         },
       })}
@@ -138,6 +196,9 @@ function MainTabNavigator() {
 }
 
 export default function AppNavigator() {
+  const colors = useThemeColors();
+  const { scheme } = useTheme();
+  const themedHeaderOptions = useMemo(() => makeHeaderOptions(colors, scheme === 'light'), [colors, scheme]);
   const dispatch = useAppDispatch();
   const status = useAppSelector(state => state.auth.status);
 
@@ -160,7 +221,7 @@ export default function AppNavigator() {
   const isAuthenticated = status === 'authenticated';
 
   return (
-    <RootStack.Navigator screenOptions={headerOptions}>
+    <RootStack.Navigator screenOptions={themedHeaderOptions}>
       {isAuthenticated ? (
         <>
           <RootStack.Screen
