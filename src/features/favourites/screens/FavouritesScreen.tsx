@@ -138,7 +138,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
     [navigation],
   );
 
-  // Category filter applies to both sections. Recently Saved shows up to
+  // Category filter applies to both sections. Recent Discoveries shows up to
   // 6 articles published today or yesterday (newest first); rail IDs are
   // excluded from the main compact list so nothing repeats. Older saves
   // stay exclusively in the main list.
@@ -193,7 +193,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
             }
             message={
               recentArticles.length > 0
-                ? 'All matching saves are in Recently Saved.'
+                ? 'All matching saves are in Recent Discoveries.'
                 : 'Try another category or save more discoveries from Home.'
             }
             style={styles.emptyFilter}
@@ -316,7 +316,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
           </ScrollView>
           {recentArticles.length > 0 ? (
             <>
-              <Text style={styles.railTitle}>Recently Saved</Text>
+              <Text style={styles.railTitle}>Recent Discoveries</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}

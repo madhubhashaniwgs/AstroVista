@@ -203,7 +203,7 @@ export function WelcomeScreen({ navigation }: WelcomeScreenProps) {
           <Text style={styles.headline}>The Universe Awaits</Text>
           <Text style={styles.description}>
             Discover the latest in space exploration, astronomy and
-            science — curated for the endlessly curious.
+            science curated for the endlessly curious.
           </Text>
         </Animated.View>
 

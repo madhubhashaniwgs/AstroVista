@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,6 +29,21 @@ const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 const TAB_BAR_HEIGHT = 60;
+
+const styles = StyleSheet.create({
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    maxWidth: 220,
+  },
+  headerGreeting: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    color: colors.text.secondary,
+    flexShrink: 1,
+  },
+});
 
 const headerOptions = {
   headerStyle: { backgroundColor: colors.background.secondary },
@@ -65,8 +81,24 @@ function AuthNavigator() {
   );
 }
 
-function HomeHeaderRight() {
-  return <LogoutButton />;
+export function HomeHeaderRight() {
+  const user = useAppSelector(state => state.auth.user);
+  const displayName = user?.firstName || user?.username || null;
+
+  return (
+    <View style={styles.headerRight}>
+      {displayName ? (
+        <Text
+          style={styles.headerGreeting}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          Hi, {displayName}
+        </Text>
+      ) : null}
+      <LogoutButton />
+    </View>
+  );
 }
 
 function MainTabNavigator() {

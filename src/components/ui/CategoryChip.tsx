@@ -39,6 +39,10 @@ export function CategoryChip({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
+      // Visual pill stays 36px tall; hitSlop extends the tappable area to
+      // 48dp vertically without changing the chip's appearance or letting
+      // neighbouring chips overlap horizontally.
+      hitSlop={{ top: 6, bottom: 6, left: 0, right: 0 }}
       android_ripple={{ color: 'rgba(255, 255, 255, 0.12)' }}
       style={({ pressed }) => [
         styles.chip,

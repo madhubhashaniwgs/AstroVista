@@ -133,8 +133,7 @@ async function pressByLabel(
   tree: ReactTestRenderer.ReactTestRenderer,
   label: string,
 ) {
-  // Articles can appear in both the Recently Saved rail and their topic
-  // section, so labelled controls may match more than once — press the
+  // Labelled controls may match more than once — press the
   // first (either heart drives the same Redux action).
   const node = tree.root.findAll(
     candidate =>
@@ -199,7 +198,7 @@ describe('FavouritesScreen', () => {
 
   it('navigates to Details with only the article id', async () => {
     // Articles 7–8 are older than yesterday → they land in the compact
-    // main list while 1–6 fill the Recently Saved rail.
+    // main list while 1–6 fill the Recent Discoveries rail.
     mockedStorage.get.mockResolvedValue(
       Array.from({ length: 8 }, (_, i) =>
         makeArticle(i + 1, `Article ${i + 1}`, daysAgoIso(i < 6 ? 0 : 5)),
@@ -336,24 +335,24 @@ describe('Saved Universe layout', () => {
     expect(text).not.toContain(TELESCOPE.title);
   });
 
-  it('renders the Recently Saved rail', async () => {
+  it('renders the Recent Discoveries rail', async () => {
     mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
     const tree = await renderScreen(makeStore());
-    expect(allText(tree)).toContain('Recently Saved');
+    expect(allText(tree)).toContain('Recent Discoveries');
   });
 
-  it('puts all articles in Recently Saved and shows the remainder empty state for small collections', async () => {
+  it('puts all articles in Recent Discoveries and shows the remainder empty state for small collections', async () => {
     mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
     const tree = await renderScreen(makeStore());
     const text = allText(tree);
-    expect(text).toContain('Recently Saved');
+    expect(text).toContain('Recent Discoveries');
     expect(text).toContain('Everything is featured above');
     for (const title of [ARTICLE.title, MISSION.title, TELESCOPE.title]) {
       expect(text.split(title).length - 1).toBe(1);
     }
   });
 
-  it('shows only the 6 newest in Recently Saved and the rest in the main list', async () => {
+  it('shows only the 6 newest in Recent Discoveries and the rest in the main list', async () => {
     const articles = Array.from({ length: 8 }, (_, i) =>
       makeArticle(i + 1, `Deep Article ${i + 1}`),
     );
@@ -369,7 +368,7 @@ describe('Saved Universe layout', () => {
     expect(text).toContain('Deep Article 1');
   });
 
-  it('includes yesterday-published articles in Recently Saved', async () => {
+  it('includes yesterday-published articles in Recent Discoveries', async () => {
     mockedStorage.get.mockResolvedValue([
       makeArticle(1, 'Yesterday Galaxy', daysAgoIso(1)),
       makeArticle(2, 'Ancient Comet', daysAgoIso(30)),
@@ -385,7 +384,7 @@ describe('Saved Universe layout', () => {
     expect(text.split('Yesterday Galaxy').length - 1).toBe(1);
   });
 
-  it('excludes future-dated articles from Recently Saved', async () => {
+  it('excludes future-dated articles from Recent Discoveries', async () => {
     const future = new Date();
     future.setDate(future.getDate() + 3);
     mockedStorage.get.mockResolvedValue([
@@ -400,21 +399,21 @@ describe('Saved Universe layout', () => {
     expect(allText(tree).split('Future Story').length - 1).toBe(1);
   });
 
-  it('hides Recently Saved entirely when nothing is from today or yesterday', async () => {
+  it('hides Recent Discoveries entirely when nothing is from today or yesterday', async () => {
     mockedStorage.get.mockResolvedValue([
       makeArticle(1, 'Old Mission One', daysAgoIso(10)),
       makeArticle(2, 'Old Mission Two', daysAgoIso(20)),
     ]);
     const tree = await renderScreen(makeStore());
 
-    expect(allText(tree)).not.toContain('Recently Saved');
+    expect(allText(tree)).not.toContain('Recent Discoveries');
     expect(tree.root.findAllByType(CompactArticleCard)).toHaveLength(0);
     const text = allText(tree);
     expect(text).toContain('Old Mission One');
     expect(text).toContain('Old Mission Two');
   });
 
-  it('applies category filtering to both Recently Saved and the main list', async () => {
+  it('applies category filtering to both Recent Discoveries and the main list', async () => {
     mockedStorage.get.mockResolvedValue([ARTICLE, MISSION, TELESCOPE]);
     const tree = await renderScreen(makeStore());
 
