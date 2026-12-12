@@ -985,6 +985,199 @@ describe('pickRandomFeaturedId', () => {
   });
 });
 
+describe('HomeFeedScreen search', () => {
+  const JWST = {
+    ...ARTICLE,
+    id: 700,
+    title: 'JWST Captures Stellar Nursery',
+    summary: 'New star formation imagery.',
+    news_site: 'NASA',
+  };
+  const VOYAGER = {
+    ...ARTICLE,
+    id: 701,
+    title: 'Voyager 1 Telemetry Restored',
+    summary: 'Engineers revived the probe.',
+    news_site: 'SpaceNews',
+  };
+
+  async function renderSearchable() {
+    mockedFetch.mockResolvedValue(makeResponse([JWST, VOYAGER]));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+    return { tree, store };
+  }
+
+  function typeQuery(
+    tree: ReactTestRenderer.ReactTestRenderer,
+    text: string,
+  ) {
+    const input = tree.root.findByProps({
+      accessibilityLabel: 'Search articles',
+    });
+    act(() => {
+      input.props.onChangeText(text);
+    });
+  }
+
+  it('filters articles live as the user types', async () => {
+    const { tree } = await renderSearchable();
+    expect(allText(tree)).toContain('Voyager 1 Telemetry Restored');
+
+    typeQuery(tree, 'jwst');
+
+    const text = allText(tree);
+    expect(text).toContain('JWST Captures Stellar Nursery');
+    expect(text).not.toContain('Voyager 1 Telemetry Restored');
+  });
+
+  it('matches summary and news_site, case-insensitively', async () => {
+    const { tree } = await renderSearchable();
+
+    typeQuery(tree, 'SPACENews'.toLowerCase());
+    let text = allText(tree);
+    expect(text).toContain('Voyager 1 Telemetry Restored');
+    expect(text).not.toContain('JWST Captures Stellar Nursery');
+
+    typeQuery(tree, '');
+    typeQuery(tree, 'teLemetry');
+    text = allText(tree);
+    expect(text).toContain('Voyager 1 Telemetry Restored');
+    expect(text).not.toContain('JWST Captures Stellar Nursery');
+  });
+
+  it('shows the empty state when nothing matches and restores on clear', async () => {
+    const { tree } = await renderSearchable();
+
+    typeQuery(tree, 'zzz-no-match');
+    expect(allText(tree)).toContain('No articles match your search');
+
+    typeQuery(tree, '');
+    const text = allText(tree);
+    expect(text).toContain('JWST Captures Stellar Nursery');
+    expect(text).toContain('Voyager 1 Telemetry Restored');
+  });
+
+  it('combines search with the active category filter', async () => {
+    const { tree } = await renderSearchable();
+
+    // Select Missions — neither fixture is mission-scored, so the feed
+    // may fall back; use All-compatible titles instead: search narrows
+    // within whatever category is active.
+    typeQuery(tree, 'voyager');
+    const chip = tree.root.find(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        node.props.accessibilityLabel === 'Missions',
+    );
+    await act(async () => {
+      await chip.props.onPress();
+    });
+
+    const text = allText(tree);
+    expect(text).toContain('Voyager 1 Telemetry Restored');
+    expect(text).not.toContain('JWST Captures Stellar Nursery');
+  });
+});
+
+describe('HomeFeedScreen relevance filtering', () => {
+  const lesson = (id: number, title: string): Article => ({
+    ...ARTICLE,
+    id,
+    title,
+    news_site: 'NASA',
+  });
+  const spaceNews = (id: number, title: string): Article => ({
+    ...ARTICLE,
+    id,
+    title,
+    news_site: 'SpaceNews',
+  });
+
+  it('excludes lesson articles and auto-fetches the next page', async () => {
+    const lessons = [
+      lesson(600, 'Basic Object Motion'),
+      lesson(601, 'Motion of Free Falling Object'),
+      lesson(602, 'Free Fall without Air Resistance'),
+      lesson(603, 'Kinematics in One Dimension'),
+      lesson(604, 'Projectile Motion'),
+      lesson(605, 'Newton’s Laws of Motion'),
+    ];
+    const space = [
+      spaceNews(610, 'Artemis II Mission Completes Lunar Flyby'),
+      spaceNews(611, 'Voyager 1 Engineering Data Restored'),
+      spaceNews(612, 'ESA Rocket Completes Static Fire Test'),
+      spaceNews(613, 'SpaceX Starship Reaches Orbit'),
+    ];
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse([...lessons, ...space.slice(0, 2)], 'https://next'))
+      .mockResolvedValueOnce(makeResponse(space.slice(2), null));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    // First page had only 2 relevant articles (< MIN_VISIBLE_ARTICLES)
+    // and hasMore — the screen auto-fetched page 2 without onEndReached.
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    // nextOffset tracks raw API records consumed (8), not displayed
+    // articles — offsets stay correct even though lessons were filtered.
+    expect(mockedFetch).toHaveBeenLastCalledWith({ limit: 10, offset: 8 });
+
+    const text = allText(tree);
+    for (const title of [
+      'Basic Object Motion',
+      'Motion of Free Falling Object',
+      'Free Fall without Air Resistance',
+    ]) {
+      expect(text).not.toContain(title);
+    }
+    expect(text).toContain('Artemis II Mission Completes Lunar Flyby');
+    expect(text).toContain('Voyager 1 Engineering Data Restored');
+    expect(text).toContain('SpaceX Starship Reaches Orbit');
+
+    // Raw Redux data still holds every API article — nothing was lost.
+    expect(store.getState().homeFeed.articles.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('cannot select an excluded lesson article as the Featured hero', async () => {
+    // The lesson is flagged `featured` and sits first — without the
+    // relevance filter it would win pickFeaturedArticle's fallback.
+    const lessonHero = {
+      ...lesson(620, 'Motion of Free Falling Object'),
+      featured: true,
+    };
+    const space = [
+      spaceNews(621, 'Artemis II Mission Completes Lunar Flyby'),
+      spaceNews(622, 'Voyager 1 Engineering Data Restored'),
+      spaceNews(623, 'ESA Rocket Completes Static Fire Test'),
+    ];
+    mockedFetch.mockResolvedValue(makeResponse([lessonHero, ...space]));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    // The lesson article is filtered before row building, so it can
+    // never reach the hero slot — or any row.
+    expect(allText(tree)).not.toContain('Motion of Free Falling Object');
+    const hero = tree.root.findByType(FeaturedArticleCard);
+    expect(hero.props.article.id).not.toBe(620);
+    expect(['621', '622', '623']).toContain(String(hero.props.article.id));
+    expect(store.getState().homeFeed.articles).toHaveLength(4);
+  });
+
+  it('keeps rendering normally when the whole feed is space news', async () => {
+    mockedFetch.mockResolvedValue(
+      makeResponse(makeArticles('space', 10, 700)),
+    );
+    mockedClearTokens.mockResolvedValue(undefined);
+    const tree = await renderScreen(makeTestStore());
+
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(allText(tree)).toContain('space Article 0');
+  });
+});
+
 describe('Random featured selection', () => {
   function featuredIdOf(
     tree: ReactTestRenderer.ReactTestRenderer,

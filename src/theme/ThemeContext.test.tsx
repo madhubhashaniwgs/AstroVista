@@ -62,7 +62,7 @@ describe('ThemeProvider', () => {
     });
     expect(text(tree, 'pref')).toBe('light');
     expect(text(tree, 'scheme')).toBe('light');
-    expect(text(tree, 'bg')).toBe('#F1F5F9');
+    expect(text(tree, 'bg')).toBe('#EAF4FF');
     expect(mockedStorage.setItem).toHaveBeenCalledWith(
       '@astrovista/theme-preference',
       'light',

@@ -19,6 +19,8 @@ import type {
 } from '../../../app/navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { CategoryChip } from '../../../components/ui/CategoryChip';
+import { SearchBar } from '../../../components/ui/SearchBar';
+import { articleMatchesQuery } from '../../../components/ui/searchUtils';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
 import { ArticleImage } from '../../home-feed/components/ArticleImage';
@@ -128,6 +130,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   const error = useAppSelector(selectFavouritesError);
   const [selectedCategory, setSelectedCategory] =
     useState<ArticleCategory>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   // AppProviders already loads persisted favourites at startup; the thunk
   // condition makes this a no-op unless the initial load failed or has not
@@ -148,8 +151,11 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   // excluded from the main compact list so nothing repeats. Older saves
   // stay exclusively in the main list.
   const filteredArticles = useMemo(
-    () => filterArticlesByCategory(articles, selectedCategory),
-    [articles, selectedCategory],
+    () =>
+      filterArticlesByCategory(articles, selectedCategory).filter(a =>
+        articleMatchesQuery(a, searchQuery),
+      ),
+    [articles, selectedCategory, searchQuery],
   );
 
   const recentArticles = useMemo(
@@ -188,18 +194,23 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   const renderRow = useCallback(
     ({ item }: { item: SavedRow }) => {
       if (item.kind === 'empty-filter') {
+        const isSearching = searchQuery.trim().length > 0;
         return (
           <EmptyState
             icon="star"
             title={
-              recentArticles.length > 0
-                ? 'Everything is featured above'
-                : 'Nothing saved in this topic'
+              isSearching
+                ? 'No saved articles match your search'
+                : recentArticles.length > 0
+                  ? 'Everything is featured above'
+                  : 'Nothing saved in this topic'
             }
             message={
-              recentArticles.length > 0
-                ? 'All matching saves are in Recent Discoveries.'
-                : 'Try another category or save more discoveries from Home.'
+              isSearching
+                ? 'Try a different search or category.'
+                : recentArticles.length > 0
+                  ? 'All matching saves are in Recent Discoveries.'
+                  : 'Try another category or save more discoveries from Home.'
             }
             style={styles.emptyFilter}
           />
@@ -212,7 +223,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
         />
       );
     },
-    [handleArticlePress, recentArticles.length, styles],
+    [handleArticlePress, recentArticles.length, searchQuery, styles],
   );
 
   const keyExtractor = useCallback((item: SavedRow) => item.key, []);
@@ -220,7 +231,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
   if (status === 'loading' && articles.length === 0) {
     return (
       <View style={styles.screen}>
-        <LoadingState message="Loading favourites..." />
+        <LoadingState message="Loading favourites..." fullScreen />
       </View>
     );
   }
@@ -319,6 +330,14 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
               />
             ))}
           </ScrollView>
+          <View style={styles.searchWrap}>
+            <SearchBar
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search saved articles"
+              accessibilityLabel="Search saved articles"
+            />
+          </View>
           {recentArticles.length > 0 ? (
             <>
               <Text style={styles.railTitle}>Recent Discoveries</Text>
@@ -401,6 +420,11 @@ const makeStyles = (colors: Colors) =>
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.bold,
     color: colors.accent.violet.light,
+  },
+  searchWrap: {
+    marginTop: spacing[3],
+    // Breathing room between the search field and the rail/list below.
+    marginBottom: spacing[4],
   },
   chipRow: {
     gap: spacing[2],

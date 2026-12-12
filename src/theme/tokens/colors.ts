@@ -78,14 +78,17 @@ export type ColorScheme = 'light' | 'dark';
  */
 export const lightColors: Colors = {
   background: {
-    primary: '#F1F5F9',
-    secondary: '#E2E8F0',
+    // Pale ice-blue screen — sits just below the #DCEEFF header so the
+    // whole top region reads as one cohesive light-blue band.
+    primary: '#EAF4FF',
+    secondary: '#DCEAF8',
     elevated: '#FFFFFF',
   },
   surface: {
+    // Clean white cards on the blue-tinted page.
     primary: '#FFFFFF',
-    secondary: '#F1F5F9',
-    tertiary: '#E2E8F0',
+    secondary: '#F0F7FE',
+    tertiary: '#E2EFFB',
   },
   primary: {
     main: '#0284C7',
@@ -95,14 +98,14 @@ export const lightColors: Colors = {
   text: {
     primary: '#0F172A',
     secondary: '#334155',
-    tertiary: '#64748B',
+    tertiary: '#475569',
     disabled: '#94A3B8',
     inverse: '#F8FAFC',
   },
   border: {
-    subtle: '#E2E8F0',
-    default: '#CBD5E1',
-    strong: '#94A3B8',
+    subtle: '#D8E8F6',
+    default: '#C2D9EE',
+    strong: '#93BCE0',
   },
   success: {
     main: '#059669',
@@ -134,8 +137,9 @@ export const lightColors: Colors = {
   overlay: {
     scrim: 'rgba(15, 23, 42, 0.35)',
     scrimStrong: 'rgba(15, 23, 42, 0.6)',
-    glass: 'rgba(15, 23, 42, 0.06)',
-    glassStrong: 'rgba(15, 23, 42, 0.12)',
+    // Pale-blue glass for controls over photography in light mode.
+    glass: 'rgba(234, 244, 255, 0.6)',
+    glassStrong: 'rgba(234, 244, 255, 0.8)',
   },
 };
 

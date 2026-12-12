@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   View,
@@ -16,6 +15,7 @@ import {
   lineHeights,
 } from '../../theme/tokens/typography';
 import { useThemeColors } from '../../theme/ThemeContext';
+import { GalaxySpinner } from './GalaxySpinner';
 
 export interface LoadingStateProps {
   message?: string;
@@ -41,7 +41,7 @@ export function LoadingState({
       accessibilityLabel={message}
       accessibilityLiveRegion="polite"
     >
-      <ActivityIndicator size="large" color={colors.primary.main} />
+      <GalaxySpinner size={50} />
       <Text style={[styles.message, { color: colors.text.secondary }]}>
         {message}
       </Text>
