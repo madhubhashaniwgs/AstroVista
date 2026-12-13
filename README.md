@@ -283,6 +283,11 @@ npm run lint        # eslint .
     <td align="center"><strong>Home (Light Mode)</strong><br /><br /><img src="docs/screenshots/light-mode.png" width="145" alt="Home light mode" /></td>
     <td align="center"></td>
   </tr>
+  <tr>
+    <td align="center"><strong>Search</strong><br /><br /><img src="docs/screenshots/search.png" width="145" alt="Search" /></td>
+    <td align="center"></td>
+    <td align="center"></td>
+  </tr>
 </table>
 
 ## Repository
