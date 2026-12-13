@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
 import { Card } from '../../../components/ui/Card';
-import { colors } from '../../../theme/tokens/colors';
+import { ArticleImage } from './ArticleImage';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -12,55 +12,32 @@ import {
   lineHeights,
 } from '../../../theme/tokens/typography';
 import type { Article } from '../types';
+import { cleanSummary, formatPublishedDate } from '../articleFormat';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 export interface ArticleCardProps {
   article: Article;
   onPress: () => void;
+  /** Optional overlay control (e.g. favourite toggle) rendered on the image. */
+  favorite?: React.ReactNode;
 }
 
-const INVALID_DATE_LABEL = 'Date unavailable';
-
-// Spaceflight News API appends an attribution line to many summaries, e.g.
-// "…content…\nThe post <title> appeared first on <site>." Strip only that
-// exact trailing boilerplate; legitimate summary text is untouched.
-const ATTRIBUTION_PATTERN =
-  /\s*The post\s+.+?\s+appeared first on\s+.+?\.?\s*$/;
-
-function cleanSummary(summary: string): string {
-  return summary.replace(ATTRIBUTION_PATTERN, '').trim();
-}
-
-function formatPublishedDate(isoDate: string): string {
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) {
-    return INVALID_DATE_LABEL;
-  }
-  return date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
-export function ArticleCard({ article, onPress }: ArticleCardProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const showImage = article.image_url !== null && !imageFailed;
-
+export function ArticleCard({ article, onPress, favorite }: ArticleCardProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
-      {showImage ? (
-        <Image
-          source={{ uri: article.image_url ?? undefined }}
+      <View style={styles.imageWrap}>
+        <ArticleImage
+          uri={article.image_url}
+          title={article.title}
           style={styles.image}
-          resizeMode="cover"
-          accessibilityLabel={article.title}
-          onError={() => setImageFailed(true)}
         />
-      ) : (
-        <View style={[styles.image, styles.imagePlaceholder]}>
-          <Feather name="image" size={28} color={colors.text.tertiary} />
-        </View>
-      )}
+        {favorite ? (
+          <View style={styles.favoriteOverlay}>{favorite}</View>
+        ) : null}
+      </View>
 
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={2}>
@@ -89,18 +66,25 @@ export function ArticleCard({ article, onPress }: ArticleCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   card: {
     overflow: 'hidden',
+    // Replaces the FlatList contentContainer `gap`, which caused layout
+    // instability/scroll jumping on the New Architecture.
+    marginBottom: spacing[4],
+  },
+  imageWrap: {
+    position: 'relative',
   },
   image: {
     width: '100%',
     height: 160,
-    backgroundColor: colors.surface.secondary,
   },
-  imagePlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  favoriteOverlay: {
+    position: 'absolute',
+    top: spacing[2],
+    right: spacing[2],
   },
   body: {
     padding: spacing[4],

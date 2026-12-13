@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,7 +8,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors } from '../../theme/tokens/colors';
 import { radius } from '../../theme/tokens/radius';
 import { spacing } from '../../theme/tokens/spacing';
 import {
@@ -17,6 +16,8 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../theme/tokens/typography';
+import { useThemeColors } from '../../theme/ThemeContext';
+import type { Colors } from '../../theme/tokens/colors';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline';
 
@@ -32,31 +33,33 @@ export interface ButtonProps {
 
 const MIN_TOUCH_HEIGHT = 48;
 
-const variantStyles: Record<
-  ButtonVariant,
-  { container: ViewStyle; text: { color: string } }
-> = {
-  primary: {
-    container: {
-      backgroundColor: colors.primary.main,
+function makeVariantStyles(colors: Colors) {
+  return {
+    primary: {
+      container: {
+        backgroundColor: colors.primary.main,
+      },
+      text: { color: colors.text.inverse },
     },
-    text: { color: colors.text.inverse },
-  },
-  secondary: {
-    container: {
-      backgroundColor: colors.surface.secondary,
+    secondary: {
+      container: {
+        backgroundColor: colors.surface.secondary,
+      },
+      text: { color: colors.text.primary },
     },
-    text: { color: colors.text.primary },
-  },
-  outline: {
-    container: {
-      backgroundColor: 'transparent',
-      borderWidth: 1,
-      borderColor: colors.border.default,
+    outline: {
+      container: {
+        backgroundColor: 'transparent',
+        borderWidth: 1,
+        borderColor: colors.border.default,
+      },
+      text: { color: colors.primary.main },
     },
-    text: { color: colors.primary.main },
-  },
-};
+  } satisfies Record<
+    ButtonVariant,
+    { container: ViewStyle; text: { color: string } }
+  >;
+}
 
 export function Button({
   title,
@@ -67,13 +70,18 @@ export function Button({
   fullWidth = false,
   style,
 }: ButtonProps) {
+  const colors = useThemeColors();
   const isDisabled = disabled || loading;
-  const variantStyle = variantStyles[variant];
+  const variantStyle = useMemo(
+    () => makeVariantStyles(colors)[variant],
+    [colors, variant],
+  );
 
   return (
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      android_ripple={{ color: 'rgba(255, 255, 255, 0.15)' }}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       accessibilityLabel={title}
@@ -103,7 +111,7 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_HEIGHT,
     paddingVertical: spacing[3],
     paddingHorizontal: spacing[6],
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },

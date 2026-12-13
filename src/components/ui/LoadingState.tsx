@@ -8,7 +8,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors } from '../../theme/tokens/colors';
 import { spacing } from '../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -16,6 +15,7 @@ import {
   letterSpacing,
   lineHeights,
 } from '../../theme/tokens/typography';
+import { useThemeColors } from '../../theme/ThemeContext';
 
 export interface LoadingStateProps {
   message?: string;
@@ -28,15 +28,23 @@ export function LoadingState({
   fullScreen = false,
   style,
 }: LoadingStateProps) {
+  const colors = useThemeColors();
   return (
     <View
-      style={[styles.container, fullScreen && styles.fullScreen, style]}
+      style={[
+        styles.container,
+        fullScreen && styles.fullScreen,
+        { backgroundColor: colors.background.primary },
+        style,
+      ]}
       accessibilityRole="progressbar"
       accessibilityLabel={message}
       accessibilityLiveRegion="polite"
     >
-      <ActivityIndicator size="large" color={colors.primary.main} />
-      <Text style={styles.message}>{message}</Text>
+      <ActivityIndicator size={44} color={colors.primary.main} />
+      <Text style={[styles.message, { color: colors.text.secondary }]}>
+        {message}
+      </Text>
     </View>
   );
 }
@@ -56,7 +64,6 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.md,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.secondary,
     textAlign: 'center',
   },
 });
