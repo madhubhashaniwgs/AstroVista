@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   Pressable,
@@ -21,6 +27,7 @@ import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { CategoryChip } from '../../../components/ui/CategoryChip';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { articleMatchesQuery } from '../../../components/ui/searchUtils';
+import { nextRailOffset } from '../../../components/ui/railScroll';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { LoadingState } from '../../../components/ui/LoadingState';
 import { ArticleImage } from '../../home-feed/components/ArticleImage';
@@ -228,6 +235,63 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
 
   const keyExtractor = useCallback((item: SavedRow) => item.key, []);
 
+  // Recent Discoveries rail arrows — same pattern as the Home trending
+  // rail: live offset in a ref, metrics in state for arrow enablement.
+  const railScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const railScrollXRef = useRef(0);
+  const [railScroll, setRailScroll] = useState({
+    x: 0,
+    viewWidth: 0,
+    contentWidth: 0,
+  });
+
+  const railCanScrollLeft = railScroll.x > 4;
+  const railCanScrollRight =
+    railScroll.contentWidth === 0 ||
+    railScroll.x + railScroll.viewWidth < railScroll.contentWidth - 4;
+
+  const scrollRailBy = (direction: 1 | -1) => {
+    const target = nextRailOffset(
+      railScrollXRef.current,
+      direction,
+      Number.MAX_SAFE_INTEGER,
+    );
+    railScrollRef.current?.scrollTo({ x: target, animated: true });
+  };
+
+  const handleRailScroll = (event: {
+    nativeEvent: {
+      contentOffset: { x: number };
+      layoutMeasurement: { width: number };
+      contentSize: { width: number };
+    };
+  }) => {
+    const { contentOffset, layoutMeasurement, contentSize } =
+      event.nativeEvent;
+    railScrollXRef.current = contentOffset.x;
+    setRailScroll({
+      x: contentOffset.x,
+      viewWidth: layoutMeasurement.width,
+      contentWidth: contentSize.width,
+    });
+  };
+
+  const railThumbWidth =
+    railScroll.contentWidth > 0 && railScroll.viewWidth > 0
+      ? Math.max(
+          24,
+          (railScroll.viewWidth / railScroll.contentWidth) *
+            railScroll.viewWidth,
+        )
+      : railScroll.viewWidth;
+  const railThumbX =
+    railScroll.contentWidth > railScroll.viewWidth
+      ? ((railScroll.x /
+          (railScroll.contentWidth - railScroll.viewWidth)) ||
+          0) *
+        (railScroll.viewWidth - railThumbWidth)
+      : 0;
+
   if (status === 'loading' && articles.length === 0) {
     return (
       <View style={styles.screen}>
@@ -311,7 +375,7 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
               <Feather
                 name="star"
                 size={14}
-                color={colors.accent.violet.light}
+                color="#FFFFFF"
               />
               <Text style={styles.countText}>{articles.length}</Text>
             </View>
@@ -339,12 +403,61 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
             />
           </View>
           {recentArticles.length > 0 ? (
-            <>
+            <View style={styles.rail}>
               <Text style={styles.railTitle}>Recent Discoveries</Text>
+              <View style={styles.railArrowsRow}>
+                <View style={styles.railArrows}>
+                  <Pressable
+                    onPress={() => scrollRailBy(-1)}
+                    disabled={!railCanScrollLeft}
+                    accessibilityRole="button"
+                    accessibilityLabel="Scroll recent discoveries left"
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      styles.railArrow,
+                      !railCanScrollLeft && styles.railArrowDisabled,
+                      pressed && railCanScrollLeft && styles.railArrowPressed,
+                    ]}
+                  >
+                    <Feather
+                      name="chevron-left"
+                      size={16}
+                      color={colors.text.secondary}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => scrollRailBy(1)}
+                    disabled={!railCanScrollRight}
+                    accessibilityRole="button"
+                    accessibilityLabel="Scroll recent discoveries right"
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      styles.railArrow,
+                      !railCanScrollRight && styles.railArrowDisabled,
+                      pressed && railCanScrollRight && styles.railArrowPressed,
+                    ]}
+                  >
+                    <Feather
+                      name="chevron-right"
+                      size={16}
+                      color={colors.text.secondary}
+                    />
+                  </Pressable>
+                </View>
+              </View>
               <ScrollView
+                ref={railScrollRef}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.chipRow}
+                onScroll={handleRailScroll}
+                onContentSizeChange={w =>
+                  setRailScroll(prev => ({
+                    ...prev,
+                    contentWidth: w,
+                  }))
+                }
+                scrollEventThrottle={16}
               >
                 {recentArticles.map(article => (
                   <CompactArticleCard
@@ -357,7 +470,20 @@ export function FavouritesScreen({ navigation }: FavouritesScreenProps) {
                   />
                 ))}
               </ScrollView>
-            </>
+              <View style={styles.railFooter}>
+                <View style={styles.railTrack} pointerEvents="none">
+                  <View
+                    style={[
+                      styles.railThumb,
+                      {
+                        width: railThumbWidth,
+                        transform: [{ translateX: railThumbX }],
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
           ) : null}
         </View>
       }
@@ -412,14 +538,14 @@ const makeStyles = (colors: Colors) =>
     paddingHorizontal: spacing[3],
     paddingVertical: spacing[2],
     borderRadius: radius.full,
-    backgroundColor: colors.accent.violet.dark,
-    borderWidth: 1,
-    borderColor: colors.accent.violet.main,
+    // Fixed deep purple in both themes — the dark palette's violet.main
+    // (#A78BFA) is too pale for the badge; #7C3AED matches light mode.
+    backgroundColor: '#7C3AED',
   },
   countText: {
-    fontSize: fontSizes.sm,
+    fontSize: fontSizes.md,
     fontWeight: fontWeights.bold,
-    color: colors.accent.violet.light,
+    color: '#FFFFFF',
   },
   searchWrap: {
     marginTop: spacing[3],
@@ -430,6 +556,51 @@ const makeStyles = (colors: Colors) =>
     gap: spacing[2],
     paddingBottom: spacing[3],
     paddingRight: spacing[4],
+  },
+  rail: {
+    marginBottom: spacing[2],
+  },
+  railArrowsRow: {
+    alignItems: 'flex-end',
+    marginBottom: spacing[2],
+  },
+  railFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing[2],
+  },
+  railArrows: {
+    flexDirection: 'row',
+    flexShrink: 0,
+    gap: spacing[1],
+  },
+  railArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface.secondary,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  railArrowDisabled: {
+    opacity: 0.35,
+  },
+  railArrowPressed: {
+    backgroundColor: colors.surface.tertiary,
+  },
+  railTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.surface.secondary,
+    overflow: 'hidden',
+  },
+  railThumb: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.primary.main,
   },
   railTitle: {
     fontSize: fontSizes.sm,

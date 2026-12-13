@@ -1,5 +1,6 @@
 import React, { useMemo, useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -20,8 +21,6 @@ import type {
 } from '../../../app/navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { LoadingState } from '../../../components/ui/LoadingState';
-import { GalaxySpinner } from '../../../components/ui/GalaxySpinner';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -41,6 +40,10 @@ import { FeaturedArticleCard } from '../components/FeaturedArticleCard';
 import { SectionHeader } from '../../../components/ui/SectionHeader';
 import { SearchBar } from '../../../components/ui/SearchBar';
 import { articleMatchesQuery } from '../../../components/ui/searchUtils';
+import { nextRailOffset } from '../../../components/ui/railScroll';
+
+// Re-exported for existing tests; the implementation lives in railScroll.
+export { nextRailOffset };
 import { filterSpaceRelevantArticles } from '../articleRelevance';
 import { CategoryChip } from '../../../components/ui/CategoryChip';
 import {
@@ -97,21 +100,6 @@ const CompactRow = React.memo(function CompactRowComponent({
 interface TrendingRailProps {
   articles: Article[];
   onArticlePress: (itemId: number) => void;
-}
-
-const RAIL_CARD_STEP = 272; // CompactArticleCard width (260) + margin (12)
-
-/**
- * Computes the target scroll offset for a rail arrow press. Pure so the
- * boundary/step behaviour is unit-testable without a native ScrollView.
- */
-export function nextRailOffset(
-  currentX: number,
-  direction: 1 | -1,
-  maxX: number,
-): number {
-  const next = currentX + direction * RAIL_CARD_STEP;
-  return Math.min(Math.max(0, next), Math.max(0, maxX));
 }
 
 // Horizontal ScrollView rather than a nested FlatList: the rail is a
@@ -629,10 +617,35 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
 
   const keyExtractor = useCallback((item: FeedRow) => item.key, []);
 
-  if (status === 'loading' || status === 'idle') {
+  // While auto-paging is still filling an empty Latest Discoveries feed
+  // (first page(s) contained only filtered-out content), keep the
+  // centered loader mounted instead of flashing the empty-category
+  // EmptyState — the footer spinner only exists once the list renders,
+  // so without this the indicator appears to blink between the two.
+  const latestDiscoveriesLoading = autoPaging && visibleArticles.length === 0;
+
+  if (
+    status === 'loading' ||
+    status === 'idle' ||
+    latestDiscoveriesLoading
+  ) {
+    // Same native indicator as pull-to-refresh: a single continuously
+    // rotating arc on a white disc, theme-accent colored, centered.
     return (
-      <View style={styles.screen}>
-        <LoadingState message="Loading articles..." fullScreen />
+      <View
+        style={[styles.screen, styles.initialLoading]}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Loading articles..."
+      >
+        <View style={styles.initialLoaderDisc}>
+          <ActivityIndicator
+            size={44}
+            color={colors.primary.main}
+          />
+        </View>
+        <Text style={[styles.initialLoadingText, { color: colors.text.secondary }]}>
+          Loading articles...
+        </Text>
       </View>
     );
   }
@@ -682,7 +695,11 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
       {error ? <Text style={styles.refreshError}>{error}</Text> : null}
       {paginationStatus === 'loading' ||
       (autoPaging && paginationStatus !== 'failed') ? (
-        <GalaxySpinner size={26} style={styles.paginationLoader} />
+        <ActivityIndicator
+          size={36}
+          color={colors.primary.main}
+          style={styles.paginationLoader}
+        />
       ) : null}
       {paginationStatus === 'failed' ? (
         <Pressable
@@ -757,8 +774,11 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
             onRefresh={() => {
               dispatch(refreshHomeFeed());
             }}
-            tintColor={colors.primary.main}
-            colors={[colors.primary.main]}
+            // White circle backdrop with a light-blue spinner, matching
+            // the loading indicators' white-disc treatment.
+            tintColor="#55A9F5"
+            colors={['#55A9F5']}
+            progressBackgroundColor="#FFFFFF"
           />
         }
       />
@@ -771,6 +791,33 @@ const makeStyles = (colors: Colors) =>
   screen: {
     flex: 1,
     backgroundColor: colors.background.primary,
+  },
+  initialLoading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initialLoaderDisc: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(15, 23, 42, 0.12)',
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  initialLoadingText: {
+    marginTop: spacing[4],
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.regular,
+    lineHeight: lineHeights.md,
+    letterSpacing: letterSpacing.normal,
+    textAlign: 'center',
   },
   flex: {
     flex: 1,

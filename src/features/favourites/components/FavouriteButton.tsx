@@ -49,9 +49,12 @@ export default function FavouriteButton({
     }
   }, [article, dispatch, isFavourite]);
 
-  const iconColor = isFavourite
-    ? colors.primary.main
-    : colors.text.secondary;
+  // Filled heart uses the same fixed deep purple as the saved-count
+  // badge in both themes; the dark palette's violet.main (#A78BFA) is
+  // too pale. The unfilled outline keeps the theme accent so it stays
+  // visible on dark cards.
+  const filledColor = '#7C3AED';
+  const outlineColor = colors.accent.violet.main;
 
   return (
     <Pressable
@@ -73,14 +76,19 @@ export default function FavouriteButton({
       {isFavourite ? (
         // Feather ships no filled-heart glyph; the unicode heart is the
         // filled indicator, the Feather outline is the unfilled one.
-        <Text style={{ color: iconColor, fontSize: size * 0.55 }}>
-          ♥
+        <Text
+          style={{
+            color: filledColor,
+            fontSize: size * 0.85,
+          }}
+        >
+          {'♥\uFE0E'}
         </Text>
       ) : (
         <Feather
           name="heart"
           size={size * 0.5}
-          color={iconColor}
+          color={outlineColor}
         />
       )}
     </Pressable>

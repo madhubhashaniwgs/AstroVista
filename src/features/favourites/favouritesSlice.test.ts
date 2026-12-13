@@ -271,7 +271,9 @@ describe('concurrent operation protection', () => {
     mockedStorage.save.mockImplementation(() => new Promise(() => {}));
     const store = makeStore();
 
-    void store.dispatch(addFavourite(ARTICLE));
+    // Fire-and-forget: the pending thunk must stay in flight while load
+    // is attempted, so its promise is intentionally not awaited.
+    store.dispatch(addFavourite(ARTICLE));
     await store.dispatch(loadFavourites());
 
     // load was skipped by the condition guard

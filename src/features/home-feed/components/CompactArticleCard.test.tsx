@@ -48,6 +48,20 @@ describe('CompactArticleCard', () => {
     expect(text).toContain('Space.com');
   });
 
+  it('renders the source and date as separate stacked meta lines', () => {
+    const tree = render(
+      <CompactArticleCard article={ARTICLE} onPress={jest.fn()} />,
+    );
+    const texts = tree.root.findAllByType(Text);
+    const source = texts.find(node => node.props.children === 'Space.com');
+    const date = texts.find(
+      node => typeof node.props.children === 'string' && node.props.children.includes('2026'),
+    );
+    expect(source).toBeDefined();
+    expect(date).toBeDefined();
+    expect(source).not.toBe(date);
+  });
+
   it('calls onPress when pressed', () => {
     const onPress = jest.fn();
     const tree = render(

@@ -166,10 +166,6 @@ export function WelcomeScreen({ navigation }: WelcomeScreenProps) {
         </Animated.View>
       </ImageBackground>
 
-      {/* Cinematic scrims: top for status legibility, bottom for text. */}
-      <View style={styles.topScrim} pointerEvents="none" />
-      <View style={styles.bottomScrim} pointerEvents="none" />
-
       {/* Twinkling stars. */}
       {TWINKLE_STARS.map((star, i) => (
         <TwinkleStar key={i} spec={star} />
@@ -297,24 +293,6 @@ const makeStyles = (colors: Colors) =>
     flex: 1,
     backgroundColor: colors.background.primary,
   },
-  topScrim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 140,
-    backgroundColor: 'rgba(11, 17, 32, 0.45)',
-  },
-  bottomScrim: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    // Shorter, lighter scrim — the photograph stays the hero; the scrim
-    // only guarantees text legibility behind the content block.
-    height: '48%',
-    backgroundColor: 'rgba(11, 17, 32, 0.62)',
-  },
   twinkle: {
     position: 'absolute',
     backgroundColor: colors.primary.light,
@@ -355,6 +333,9 @@ const makeStyles = (colors: Colors) =>
     lineHeight: lineHeights.xl,
     letterSpacing: letterSpacing.tight,
     color: '#F8FAFC',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   spacer: {
     flex: 1,
@@ -366,6 +347,9 @@ const makeStyles = (colors: Colors) =>
     letterSpacing: letterSpacing.tight,
     color: '#F8FAFC',
     marginBottom: spacing[3],
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   description: {
     fontSize: fontSizes.md,
@@ -375,6 +359,9 @@ const makeStyles = (colors: Colors) =>
     color: 'rgba(248, 250, 252, 0.85)',
     marginBottom: spacing[6],
     maxWidth: 340,
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   linksRow: {
     flexDirection: 'row',
@@ -394,9 +381,15 @@ const makeStyles = (colors: Colors) =>
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
     color: '#BAE6FD',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   linkDivider: {
     fontSize: fontSizes.sm,
     color: 'rgba(248, 250, 252, 0.5)',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
 });

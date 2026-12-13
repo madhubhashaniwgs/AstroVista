@@ -8,7 +8,7 @@ import {
 import Feather from '@react-native-vector-icons/feather';
 
 import { useAppDispatch } from '../../../app/store/hooks';
-import { useThemeColors } from '../../../theme/ThemeContext';
+import { useTheme, useThemeColors } from '../../../theme/ThemeContext';
 import type { Colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import { logoutUser } from '../authSlice';
@@ -20,7 +20,11 @@ import { logoutUser } from '../authSlice';
  */
 export default function LogoutButton() {
   const colors = useThemeColors();
+  const { scheme } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  // Sits in the navigation header — white chrome on the light-mode
+  // blue header, theme text color otherwise.
+  const iconColor = scheme === 'light' ? '#FFFFFF' : colors.text.primary;
   const dispatch = useAppDispatch();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -54,13 +58,18 @@ export default function LogoutButton() {
       android_ripple={{ color: 'rgba(255, 255, 255, 0.12)' }}
       style={({ pressed }) => [
         styles.button,
-        pressed && styles.pressed,
+        pressed && [
+          styles.pressed,
+          scheme === 'light' && {
+            backgroundColor: 'rgba(255, 255, 255, 0.16)',
+          },
+        ],
       ]}
     >
       {isLoggingOut ? (
-        <ActivityIndicator size="small" color={colors.text.primary} />
+        <ActivityIndicator size="small" color={iconColor} />
       ) : (
-        <Feather name="log-out" size={20} color={colors.text.primary} />
+        <Feather name="log-out" size={20} color={iconColor} />
       )}
     </Pressable>
   );

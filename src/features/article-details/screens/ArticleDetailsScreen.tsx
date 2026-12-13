@@ -1,7 +1,9 @@
 import React, { useMemo, useEffect, useState } from 'react';
 import {
   Linking,
+  Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -40,6 +42,39 @@ type ArticleDetailsScreenProps = NativeStackScreenProps<
 
 const HERO_HEIGHT = 300;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * The API returns launches/events as opaque reference objects — e.g.
+ * `{ launch_id, provider }` and `{ event_id, provider }` — with no
+ * titles or dates. Only the provider name is displayable real data, so
+ * sections summarize count + unique providers and hide when empty.
+ */
+function relatedSummary(items: unknown[]): {
+  count: number;
+  providers: string[];
+} {
+  const providers: string[] = [];
+  let count = 0;
+  for (const item of items) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    count += 1;
+    const provider = item.provider;
+    if (
+      typeof provider === 'string' &&
+      provider.trim().length > 0 &&
+      !providers.includes(provider)
+    ) {
+      providers.push(provider);
+    }
+  }
+  return { count, providers };
+}
+
 export function ArticleDetailsScreen({
   route,
 }: ArticleDetailsScreenProps) {
@@ -52,6 +87,7 @@ export function ArticleDetailsScreen({
     useAppSelector(state => state.articleDetails);
 
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
 
   useEffect(() => {
     dispatch(fetchArticleDetails(itemId));
@@ -72,6 +108,27 @@ export function ArticleDetailsScreen({
       await Linking.openURL(article.url);
     } catch {
       setLinkError('Unable to open the article link.');
+    }
+  };
+
+  const shareArticle = async () => {
+    if (!article) {
+      return;
+    }
+    setLinkError(null);
+    // Same http(s)-only rule as the external link — never hand the OS
+    // a malformed or unsupported URL.
+    if (!/^https?:\/\//i.test(article.url)) {
+      setLinkError('This article link is unavailable.');
+      return;
+    }
+    try {
+      await Share.share({
+        title: article.title,
+        message: `${article.title}\n${article.url}`,
+      });
+    } catch {
+      setLinkError('Unable to share this article.');
     }
   };
 
@@ -107,6 +164,26 @@ export function ArticleDetailsScreen({
     .filter(Boolean)
     .join(', ');
 
+  const launches = relatedSummary(article.launches);
+  const events = relatedSummary(article.events);
+
+  const cleanedSummary = cleanSummary(article.summary);
+  const isLongSummary = cleanedSummary.length > 320;
+  const isShortSummary = cleanedSummary.length > 0 && cleanedSummary.length < 120;
+  // Only surface "Updated" when it carries a different calendar day
+  // than the publish date — identical labels add noise, not info.
+  const updatedLabel =
+    formatPublishedDate(article.updated_at) !==
+    formatPublishedDate(article.published_at)
+      ? formatPublishedDate(article.updated_at)
+      : null;
+  const launchLabel = `${launches.count === 1 ? '1 launch' : `${launches.count} launches`}${
+    launches.providers.length > 0 ? ` · ${launches.providers.join(', ')}` : ''
+  }`;
+  const eventLabel = `${events.count === 1 ? '1 event' : `${events.count} events`}${
+    events.providers.length > 0 ? ` · ${events.providers.join(', ')}` : ''
+  }`;
+
   return (
     <ScrollView
       style={styles.screen}
@@ -133,8 +210,23 @@ export function ArticleDetailsScreen({
         </View>
       </View>
 
+      {article.featured ? (
+        <View style={styles.featuredBadge}>
+          <Text style={styles.featuredBadgeText}>Featured</Text>
+        </View>
+      ) : null}
+
       <View style={styles.titleRow}>
         <Text style={styles.title}>{article.title}</Text>
+        <Pressable
+          onPress={shareArticle}
+          accessibilityRole="button"
+          accessibilityLabel="Share article"
+          hitSlop={8}
+          style={styles.shareButton}
+        >
+          <Feather name="share-2" size={18} color={colors.text.secondary} />
+        </Pressable>
         <FavouriteButton article={article} />
       </View>
 
@@ -153,14 +245,72 @@ export function ArticleDetailsScreen({
             </Text>
           </View>
         ) : null}
+        {updatedLabel ? (
+          <View style={styles.metaItem}>
+            <Feather name="clock" size={12} color={colors.text.tertiary} />
+            <Text style={styles.metaText}>Updated {updatedLabel}</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.summaryCard}>
         <Text style={styles.summaryLabel}>Summary</Text>
-        <Text style={styles.summary}>
-          {cleanSummary(article.summary)}
+        <Text
+          style={styles.summary}
+          numberOfLines={summaryExpanded ? undefined : 5}
+        >
+          {cleanedSummary}
         </Text>
+        {isLongSummary ? (
+          <Pressable
+            onPress={() => setSummaryExpanded(prev => !prev)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              summaryExpanded ? 'Show less of the summary' : 'Read more of the summary'
+            }
+            hitSlop={8}
+            style={styles.summaryToggle}
+          >
+            <Text style={styles.summaryToggleText}>
+              {summaryExpanded ? 'Show less' : 'Read more'}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
+
+      {launches.count > 0 ? (
+        <View style={styles.relatedCard}>
+          <Text style={styles.summaryLabel}>Related launches</Text>
+          <View style={styles.relatedRow}>
+            <Feather
+              name="send"
+              size={14}
+              color={colors.accent.violet.light}
+            />
+            <Text style={styles.relatedText}>{launchLabel}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      {events.count > 0 ? (
+        <View style={styles.relatedCard}>
+          <Text style={styles.summaryLabel}>Related events</Text>
+          <View style={styles.relatedRow}>
+            <Feather
+              name="calendar"
+              size={14}
+              color={colors.accent.violet.light}
+            />
+            <Text style={styles.relatedText}>{eventLabel}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      {isShortSummary ? (
+        <Text style={styles.shortHint}>
+          {`This story is brief — the full article is on ${article.news_site}.`}
+        </Text>
+      ) : null}
 
       {linkError ? <Text style={styles.error}>{linkError}</Text> : null}
 
@@ -223,11 +373,37 @@ const makeStyles = (colors: Colors) =>
     textTransform: 'uppercase',
     color: colors.text.primary,
   },
+  featuredBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing[3],
+    paddingVertical: spacing[1],
+    borderRadius: radius.full,
+    backgroundColor: colors.accent.violet.main,
+    marginBottom: spacing[3],
+  },
+  featuredBadgeText: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.bold,
+    letterSpacing: letterSpacing.wide,
+    textTransform: 'uppercase',
+    color: colors.text.inverse,
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing[3],
     marginBottom: spacing[3],
+  },
+  shareButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface.secondary,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    marginTop: 2,
   },
   title: {
     flex: 1,
@@ -278,6 +454,47 @@ const makeStyles = (colors: Colors) =>
     fontSize: fontSizes.md,
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.md,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.secondary,
+  },
+  summaryToggle: {
+    marginTop: spacing[2],
+    alignSelf: 'flex-start',
+  },
+  summaryToggleText: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.primary.main,
+  },
+  shortHint: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.regular,
+    lineHeight: lineHeights.sm,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.secondary,
+    textAlign: 'center',
+    marginBottom: spacing[4],
+  },
+  relatedCard: {
+    backgroundColor: colors.surface.secondary,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    padding: spacing[4],
+    marginBottom: spacing[4],
+  },
+  relatedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+  },
+  relatedText: {
+    flex: 1,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    lineHeight: lineHeights.sm,
     letterSpacing: letterSpacing.normal,
     color: colors.text.secondary,
   },

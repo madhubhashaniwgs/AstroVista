@@ -1,10 +1,12 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { FlatList, Image, Text } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Text } from 'react-native';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { ThemeProvider } from '../../../theme/ThemeContext';
 import authReducer from '../../authentication/authSlice';
 import favouritesReducer, {
   loadFavourites,
@@ -123,6 +125,11 @@ function makeTestStore() {
 
 type TestStore = ReturnType<typeof makeTestStore>;
 
+// Track every rendered tree so afterEach can unmount it — VirtualizedList
+// schedules a setTimeout for cell updates that would otherwise fire after
+// the test finishes ("Cannot log after tests are done").
+const renderedTrees: ReactTestRenderer.ReactTestRenderer[] = [];
+
 async function renderScreen(store: TestStore) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -142,6 +149,7 @@ async function renderScreen(store: TestStore) {
       </SafeAreaProvider>,
     );
   });
+  renderedTrees.push(tree);
   return tree;
 }
 
@@ -175,6 +183,16 @@ beforeEach(() => {
   mockedFavStorage.clear.mockResolvedValue(undefined);
 });
 
+afterEach(() => {
+  // Unmount clears VirtualizedList's pending cell-update timeout so it
+  // can't fire after the test completes.
+  act(() => {
+    for (const tree of renderedTrees.splice(0)) {
+      tree.unmount();
+    }
+  });
+});
+
 describe('HomeFeedScreen states', () => {
   it('shows the loading state while fetching', async () => {
     mockedFetch.mockImplementation(() => new Promise(() => {}));
@@ -184,6 +202,57 @@ describe('HomeFeedScreen states', () => {
     const tree = await renderScreen(store);
 
     expect(allText(tree)).toContain('Loading articles...');
+    // One persistent native ActivityIndicator — no custom spinner.
+    const indicators = tree.root.findAllByType(ActivityIndicator);
+    expect(indicators).toHaveLength(1);
+    // Dark fallback palette: primary.main is #38BDF8.
+    expect(indicators[0].props.size).toBe(44);
+    expect(indicators[0].props.color).toBe('#38BDF8');
+  });
+
+  it('uses the light-theme accent color for the loader in light mode', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce('light');
+    mockedFetch.mockImplementation(() => new Promise(() => {}));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 0, height: 0 },
+            insets: { top: 0, left: 0, right: 0, bottom: 0 },
+          }}
+        >
+          <ThemeProvider>
+            <Provider store={store}>
+              <HomeFeedScreen
+                navigation={screenNavigation}
+                route={screenRoute}
+              />
+            </Provider>
+          </ThemeProvider>
+        </SafeAreaProvider>,
+      );
+    });
+    renderedTrees.push(tree);
+
+    const indicators = tree.root.findAllByType(ActivityIndicator);
+    expect(indicators).toHaveLength(1);
+    // Light palette: primary.main is #0284C7.
+    expect(indicators[0].props.color).toBe('#0284C7');
+  });
+
+  it('hides the initial loader once articles load', async () => {
+    mockedFetch.mockResolvedValue(makeResponse([ARTICLE]));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+
+    const tree = await renderScreen(store);
+
+    expect(tree.root.findAllByType(ActivityIndicator).length).toBe(0);
+    expect(allText(tree)).toContain(ARTICLE.title);
   });
 
   it('shows an error state with Retry and refetches on press', async () => {
@@ -290,6 +359,12 @@ describe('HomeFeedScreen pagination', () => {
     });
 
     expect(store.getState().homeFeed.paginationStatus).toBe('loading');
+    // Footer shows the same native ActivityIndicator style as the
+    // initial loader — one indicator, no custom spinner.
+    const indicators = tree.root.findAllByType(ActivityIndicator);
+    expect(indicators).toHaveLength(1);
+    expect(indicators[0].props.size).toBe(36);
+    expect(indicators[0].props.color).toBe('#38BDF8');
   });
 
   it('shows a retryable pagination error when a page fails', async () => {
@@ -320,6 +395,32 @@ describe('HomeFeedScreen pagination', () => {
     });
 
     expect(mockedFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the centered loader while auto-paging an empty Latest Discoveries feed', async () => {
+    // First page is entirely lesson content (relevance-filtered out)
+    // with more pages expected; the second page never resolves.
+    const lessonArticle: Article = {
+      ...ARTICLE,
+      id: 500,
+      title: 'Basic Object Motion Lesson Plan',
+      news_site: 'NASA',
+      summary: 'classroom worksheet for students',
+    };
+    mockedFetch
+      .mockResolvedValueOnce(makeResponse([lessonArticle], NEXT_URL))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    mockedClearTokens.mockResolvedValue(undefined);
+    const store = makeTestStore();
+    const tree = await renderScreen(store);
+
+    // Auto-paging is in flight but nothing relevant to show yet: the
+    // centered loader stays mounted — no EmptyState flash, no footer
+    // spinner position jump.
+    expect(store.getState().homeFeed.paginationStatus).toBe('loading');
+    expect(tree.root.findAllByType(ActivityIndicator)).toHaveLength(1);
+    expect(allText(tree)).not.toContain('No articles in this category');
+    expect(allText(tree)).toContain('Loading articles...');
   });
 
   it('does not fetch more when the feed is exhausted', async () => {

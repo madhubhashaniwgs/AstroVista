@@ -23,13 +23,16 @@ function ThemedStatusBar() {
     const systemUi = NativeModules.SystemUi as
       | { setLightStatusBarIcons?: (enabled: boolean) => void }
       | undefined;
-    systemUi?.setLightStatusBarIcons?.(isLightScheme);
+    // Light mode's header is the medium-blue #287CB8 which extends behind
+    // the status bar, so its icons must be light; dark mode keeps light
+    // icons on the navy chrome as well.
+    systemUi?.setLightStatusBarIcons?.(!isLightScheme);
   }, [isLightScheme]);
 
   return (
     <StatusBar
       animated
-      barStyle={isLightScheme ? 'dark-content' : 'light-content'}
+      barStyle="light-content"
     />
   );
 }

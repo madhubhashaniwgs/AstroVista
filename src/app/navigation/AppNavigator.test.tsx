@@ -6,8 +6,9 @@ import { Provider } from 'react-redux';
 
 import authReducer, { type AuthState } from '../../features/authentication/authSlice';
 import type { AuthenticatedUser } from '../../features/authentication/types';
-import { HomeHeaderRight } from './AppNavigator';
+import { getTabBarColors, HomeHeaderRight } from './AppNavigator';
 import { ThemeProvider, useTheme } from '../../theme/ThemeContext';
+import { colors as darkColors, lightColors } from '../../theme/tokens/colors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.mock('@react-native-vector-icons/feather', () => 'Feather');
@@ -90,6 +91,23 @@ function greetingText(tree: ReactTestRenderer.ReactTestRenderer): string {
     .flat()
     .join('');
 }
+
+describe('getTabBarColors', () => {
+  it('uses a medium-light blue bar with white tabs in light mode', () => {
+    const tab = getTabBarColors(true, lightColors);
+    expect(tab.backgroundColor).toBe('#287CB8');
+    expect(tab.activeTint).toBe('#FFFFFF');
+    expect(tab.inactiveTint).toContain('255, 255, 255');
+  });
+
+  it('keeps the dark palette-driven tab bar in dark mode', () => {
+    const tab = getTabBarColors(false, darkColors);
+    expect(tab.backgroundColor).toBe(darkColors.background.secondary);
+    expect(tab.activeTint).toBe(darkColors.primary.main);
+    expect(tab.inactiveTint).toBe(darkColors.text.tertiary);
+    expect(tab.borderTopColor).toBe(darkColors.border.subtle);
+  });
+});
 
 describe('HomeHeaderRight greeting', () => {
   it("shows the logged-in user's first name", async () => {

@@ -99,6 +99,11 @@ function makeStore() {
 
 type TestStore = ReturnType<typeof makeStore>;
 
+// Track every rendered tree so afterEach can unmount it — VirtualizedList
+// schedules a setTimeout for cell updates that would otherwise fire after
+// the test finishes ("Cannot log after tests are done").
+const renderedTrees: ReactTestRenderer.ReactTestRenderer[] = [];
+
 async function renderScreen(store: TestStore) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -118,6 +123,7 @@ async function renderScreen(store: TestStore) {
       </SafeAreaProvider>,
     );
   });
+  renderedTrees.push(tree);
   return tree;
 }
 
@@ -151,6 +157,16 @@ beforeEach(() => {
   mockedStorage.save.mockResolvedValue(undefined);
   mockedStorage.remove.mockResolvedValue(undefined);
   mockedStorage.clear.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  // Unmount clears VirtualizedList's pending cell-update timeout so it
+  // can't fire after the test completes.
+  act(() => {
+    for (const tree of renderedTrees.splice(0)) {
+      tree.unmount();
+    }
+  });
 });
 
 describe('FavouritesScreen', () => {
