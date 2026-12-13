@@ -269,19 +269,18 @@ npm run lint        # eslint .
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/welcome.png" width="220" alt="Welcome" /><br />Welcome</td>
-    <td align="center"><img src="docs/screenshots/login.png" width="220" alt="Login" /><br />Login</td>
+    <td align="center" width="33%"><strong>Welcome</strong><br /><br /><img src="docs/screenshots/welcome.png" width="145" alt="Welcome" /></td>
+    <td align="center" width="33%"><strong>Login</strong><br /><br /><img src="docs/screenshots/login.png" width="145" alt="Login" /></td>
+    <td align="center" width="33%"><strong>Register</strong><br /><br /><img src="docs/screenshots/register.png" width="145" alt="Register" /></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/home.png" width="220" alt="Home dark mode" /><br />Home (Dark Mode)</td>
-    <td align="center"><img src="docs/screenshots/details.png" width="220" alt="Article details" /><br />Article Details</td>
+    <td align="center"><strong>Home (Dark Mode)</strong><br /><br /><img src="docs/screenshots/home.png" width="145" alt="Home dark mode" /></td>
+    <td align="center"><strong>Article Details</strong><br /><br /><img src="docs/screenshots/details.png" width="145" alt="Article details" /></td>
+    <td align="center"><strong>Favourites</strong><br /><br /><img src="docs/screenshots/favourites.png" width="145" alt="Favourites" /></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/favourites.png" width="220" alt="Favourites" /><br />Favourites</td>
-    <td align="center"><img src="docs/screenshots/infinite-scroll.png" width="220" alt="Infinite scroll" /><br />Infinite Scroll</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/light-mode.png" width="220" alt="Home light mode" /><br />Home (Light Mode)</td>
+    <td align="center"><strong>Infinite Scroll</strong><br /><br /><img src="docs/screenshots/infinite-scroll.png" width="145" alt="Infinite scroll" /></td>
+    <td align="center"><strong>Home (Light Mode)</strong><br /><br /><img src="docs/screenshots/light-mode.png" width="145" alt="Home light mode" /></td>
     <td align="center"></td>
   </tr>
 </table>
