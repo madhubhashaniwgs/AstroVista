@@ -264,6 +264,12 @@ describe('HomeHeaderRight greeting', () => {
 });
 
 describe('AppNavigator auth flow', () => {
+  // Track rendered trees so afterEach can unmount them — navigators
+  // schedule timers (e.g. BottomTabView) that would otherwise fire after
+  // the test finishes ("Cannot log after tests are done" / import after
+  // teardown).
+  const renderedTrees: ReactTestRenderer.ReactTestRenderer[] = [];
+
   async function renderNavigator(auth: Partial<AuthState>) {
     const store = makeStore(auth);
     let tree!: ReactTestRenderer.ReactTestRenderer;
@@ -285,8 +291,17 @@ describe('AppNavigator auth flow', () => {
         </SafeAreaProvider>,
       );
     });
+    renderedTrees.push(tree);
     return tree;
   }
+
+  afterEach(() => {
+    act(() => {
+      for (const tree of renderedTrees.splice(0)) {
+        tree.unmount();
+      }
+    });
+  });
 
   function allText(tree: ReactTestRenderer.ReactTestRenderer): string {
     return tree.root
