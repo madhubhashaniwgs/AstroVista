@@ -267,13 +267,24 @@ npm run lint        # eslint .
 
 ## Screenshots
 
-- ![Welcome screen](docs/screenshots/welcome.png)
-- ![Login screen](docs/screenshots/login.png)
-- ![Home feed](docs/screenshots/home.png)
-- ![Article details](docs/screenshots/details.png)
-- ![Favourites](docs/screenshots/favourites.png)
-- ![Infinite scroll](docs/screenshots/infinite-scroll.png)
-- ![Light mode](docs/screenshots/light-mode.png)
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/welcome.png" width="220" alt="Welcome" /><br />Welcome</td>
+    <td align="center"><img src="docs/screenshots/login.png" width="220" alt="Login" /><br />Login</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" width="220" alt="Home dark mode" /><br />Home (Dark Mode)</td>
+    <td align="center"><img src="docs/screenshots/details.png" width="220" alt="Article details" /><br />Article Details</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/favourites.png" width="220" alt="Favourites" /><br />Favourites</td>
+    <td align="center"><img src="docs/screenshots/infinite-scroll.png" width="220" alt="Infinite scroll" /><br />Infinite Scroll</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/light-mode.png" width="220" alt="Home light mode" /><br />Home (Light Mode)</td>
+    <td align="center"></td>
+  </tr>
+</table>
 
 ## Repository
 
