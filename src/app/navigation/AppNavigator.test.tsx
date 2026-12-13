@@ -1,12 +1,15 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { Text } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 
 import authReducer, { type AuthState } from '../../features/authentication/authSlice';
 import type { AuthenticatedUser } from '../../features/authentication/types';
 import { getTabBarColors, HomeHeaderRight } from './AppNavigator';
+import AppNavigator from './AppNavigator';
 import { ThemeProvider, useTheme } from '../../theme/ThemeContext';
 import { colors as darkColors, lightColors } from '../../theme/tokens/colors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -34,6 +37,78 @@ jest.mock('../../features/authentication/components/LogoutButton', () => {
   return {
     __esModule: true,
     default: () => mockReact.createElement(mockRN.Text, null, 'Logout'),
+  };
+});
+
+// Screen-level mocks keep the navigation-flow tests focused on which
+// stack/tab the navigator mounts for each auth status.
+jest.mock('../../features/home-feed/screens/HomeFeedScreen', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    HomeFeedScreen: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockHomeFeed'),
+  };
+});
+jest.mock('../../features/favourites/screens/FavouritesScreen', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    FavouritesScreen: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockFavourites'),
+  };
+});
+jest.mock('../../features/article-details/screens/ArticleDetailsScreen', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    ArticleDetailsScreen: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockDetails'),
+  };
+});
+jest.mock('../../features/authentication/screens/WelcomeScreen', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    WelcomeScreen: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockWelcome'),
+  };
+});
+jest.mock('../../features/authentication/screens/LoginScreen', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    LoginScreen: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockLogin'),
+  };
+});
+jest.mock('../../features/authentication/screens/RegisterScreen', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    RegisterScreen: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockRegister'),
+  };
+});
+jest.mock('../../components/ui/LoadingState', () => {
+  const mockReact = require('react');
+  const mockRN = require('react-native');
+  return {
+    LoadingState: () =>
+      mockReact.createElement(mockRN.Text, null, 'MockLoadingState'),
+  };
+});
+
+// Keep the real reducer but neutralize the session-restore thunk so the
+// preloaded auth status under test is not overwritten mid-render.
+jest.mock('../../features/authentication/authSlice', () => {
+  const actual = jest.requireActual(
+    '../../features/authentication/authSlice',
+  );
+  return {
+    __esModule: true,
+    ...actual,
+    restoreSession: jest.fn(() => ({ type: 'auth/restoreSession/skip' })),
   };
 });
 
@@ -185,5 +260,60 @@ describe('HomeHeaderRight greeting', () => {
 
     const pref = tree.root.findByProps({ testID: 'pref' }).props.children;
     expect(['light', 'dark']).toContain(pref);
+  });
+});
+
+describe('AppNavigator auth flow', () => {
+  async function renderNavigator(auth: Partial<AuthState>) {
+    const store = makeStore(auth);
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 0, height: 0 },
+            insets: { top: 0, left: 0, right: 0, bottom: 0 },
+          }}
+        >
+          <ThemeProvider>
+            <NavigationContainer>
+              <Provider store={store}>
+                <AppNavigator />
+              </Provider>
+            </NavigationContainer>
+          </ThemeProvider>
+        </SafeAreaProvider>,
+      );
+    });
+    return tree;
+  }
+
+  function allText(tree: ReactTestRenderer.ReactTestRenderer): string {
+    return tree.root
+      .findAllByType(Text)
+      .map(node => node.props.children)
+      .flat()
+      .join(' ');
+  }
+
+  it('shows the restoring splash while the session is checked', async () => {
+    const tree = await renderNavigator({ status: 'restoring' });
+    expect(allText(tree)).toContain('MockLoadingState');
+  });
+
+  it('mounts the auth stack on Welcome when unauthenticated', async () => {
+    const tree = await renderNavigator({ status: 'unauthenticated' });
+    const text = allText(tree);
+    expect(text).toContain('MockWelcome');
+    expect(text).not.toContain('MockHomeFeed');
+  });
+
+  it('mounts the Home tab when authenticated', async () => {
+    const tree = await renderNavigator({
+      status: 'authenticated',
+      user: USER,
+    });
+    expect(allText(tree)).toContain('MockHomeFeed');
+    expect(allText(tree)).not.toContain('MockWelcome');
   });
 });
