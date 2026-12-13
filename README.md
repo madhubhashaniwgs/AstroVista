@@ -267,16 +267,13 @@ npm run lint        # eslint .
 
 ## Screenshots
 
-The following screenshots will be captured from the running app and added
-under `docs/screenshots/`. **These files do not exist yet** — they still need
-to be captured from the running application (light and dark themes where
-useful):
-
-- `docs/screenshots/login.png`
-- `docs/screenshots/home.png`
-- `docs/screenshots/details.png`
-- `docs/screenshots/favourites.png`
-- `docs/screenshots/infinite-scroll.png`
+- ![Welcome screen](docs/screenshots/welcome.png)
+- ![Login screen](docs/screenshots/login.png)
+- ![Home feed](docs/screenshots/home.png)
+- ![Article details](docs/screenshots/details.png)
+- ![Favourites](docs/screenshots/favourites.png)
+- ![Infinite scroll](docs/screenshots/infinite-scroll.png)
+- ![Light mode](docs/screenshots/light-mode.png)
 
 ## Repository
 
