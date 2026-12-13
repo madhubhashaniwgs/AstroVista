@@ -1,9 +1,10 @@
-import React, { useCallback } from 'react';
+import React, { useMemo, useCallback  } from 'react';
 import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
-import { colors } from '../../../theme/tokens/colors';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 import type { Article } from '../../home-feed/types';
 import {
   addFavourite,
@@ -26,6 +27,8 @@ export default function FavouriteButton({
   article,
   size = 36,
 }: FavouriteButtonProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const isFavourite = useAppSelector(selectIsFavourite(article.id));
 
@@ -46,9 +49,12 @@ export default function FavouriteButton({
     }
   }, [article, dispatch, isFavourite]);
 
-  const iconColor = isFavourite
-    ? colors.primary.main
-    : colors.text.secondary;
+  // Filled heart uses the same fixed deep purple as the saved-count
+  // badge in both themes; the dark palette's violet.main (#A78BFA) is
+  // too pale. The unfilled outline keeps the theme accent so it stays
+  // visible on dark cards.
+  const filledColor = '#7C3AED';
+  const outlineColor = colors.accent.violet.main;
 
   return (
     <Pressable
@@ -70,21 +76,27 @@ export default function FavouriteButton({
       {isFavourite ? (
         // Feather ships no filled-heart glyph; the unicode heart is the
         // filled indicator, the Feather outline is the unfilled one.
-        <Text style={{ color: iconColor, fontSize: size * 0.55 }}>
-          ♥
+        <Text
+          style={{
+            color: filledColor,
+            fontSize: size * 0.85,
+          }}
+        >
+          {'♥\uFE0E'}
         </Text>
       ) : (
         <Feather
           name="heart"
           size={size * 0.5}
-          color={iconColor}
+          color={outlineColor}
         />
       )}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   button: {
     alignItems: 'center',
     justifyContent: 'center',

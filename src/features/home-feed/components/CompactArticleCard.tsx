@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '../../../components/ui/Card';
 import { ArticleImage } from './ArticleImage';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -13,6 +12,8 @@ import {
 } from '../../../theme/tokens/typography';
 import type { Article } from '../types';
 import { formatPublishedDate } from '../articleFormat';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 export interface CompactArticleCardProps {
   article: Article;
@@ -32,6 +33,8 @@ export function CompactArticleCard({
   onPress,
   favorite,
 }: CompactArticleCardProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
       <View style={styles.row}>
@@ -46,15 +49,12 @@ export function CompactArticleCard({
           <Text style={styles.title} numberOfLines={2}>
             {article.title}
           </Text>
-          <View style={styles.metaRow}>
-            <Text style={styles.metaText} numberOfLines={1}>
-              {article.news_site}
-            </Text>
-            <Text style={styles.metaDot}>•</Text>
-            <Text style={styles.metaText}>
-              {formatPublishedDate(article.published_at)}
-            </Text>
-          </View>
+          <Text style={styles.source} numberOfLines={1}>
+            {article.news_site}
+          </Text>
+          <Text style={styles.date}>
+            {formatPublishedDate(article.published_at)}
+          </Text>
         </View>
 
         {favorite ? (
@@ -65,7 +65,8 @@ export function CompactArticleCard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   card: {
     overflow: 'hidden',
     width: 260,
@@ -74,6 +75,12 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    // Inner margin keeps the thumbnail off the card's left edge; the
+    // vertical padding gives the 88dp image breathing room top and
+    // bottom instead of touching the card edges.
+    paddingLeft: spacing[3],
+    paddingRight: spacing[1],
+    paddingVertical: spacing[2],
   },
   thumb: {
     width: THUMB_SIZE,
@@ -81,8 +88,9 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
-    padding: spacing[3],
-    paddingRight: spacing[2],
+    justifyContent: 'center',
+    paddingLeft: spacing[2],
+    paddingRight: spacing[1],
   },
   title: {
     fontSize: fontSizes.sm,
@@ -92,22 +100,21 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
     marginBottom: spacing[1],
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  source: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.semibold,
+    lineHeight: lineHeights.xs,
+    letterSpacing: letterSpacing.normal,
+    color: colors.text.secondary,
+    marginTop: spacing[1],
   },
-  metaText: {
+  date: {
     fontSize: fontSizes.xs,
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.xs,
     letterSpacing: letterSpacing.normal,
     color: colors.text.tertiary,
-    flexShrink: 1,
-  },
-  metaDot: {
-    fontSize: fontSizes.xs,
-    color: colors.text.tertiary,
-    marginHorizontal: spacing[1],
+    marginTop: 2,
   },
   favorite: {
     paddingRight: spacing[2],

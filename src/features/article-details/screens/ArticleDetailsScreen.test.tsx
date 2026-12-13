@@ -234,6 +234,129 @@ describe('ArticleDetailsScreen', () => {
     openURL.mockRestore();
   });
 
+  it('shows related launches and events with real provider data', async () => {
+    mockedFetch.mockResolvedValue({
+      ...ARTICLE,
+      launches: [
+        { launch_id: 'abc-123', provider: 'Launch Library 2' },
+        { launch_id: 'def-456', provider: 'Launch Library 2' },
+      ],
+      events: [{ event_id: 1454, provider: 'Launch Library 2' }],
+    });
+    const { tree } = await renderScreen();
+
+    const texts = allText(tree);
+    expect(texts).toContain('Related launches');
+    expect(texts).toContain('Related events');
+    expect(texts).toContain('2 launches · Launch Library 2');
+    expect(texts).toContain('1 event · Launch Library 2');
+  });
+
+  it('hides related sections when launches and events are empty', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const { tree } = await renderScreen();
+
+    const texts = allText(tree);
+    expect(texts).not.toContain('Related launches');
+    expect(texts).not.toContain('Related events');
+  });
+
+  it('ignores malformed launch and event entries', async () => {
+    mockedFetch.mockResolvedValue({
+      ...ARTICLE,
+      launches: [null, 'junk', { provider: 'SpaceX' }],
+      events: [{ event_id: 'not-a-number' }],
+    });
+    const { tree } = await renderScreen();
+
+    const texts = allText(tree);
+    expect(texts).toContain('1 launch · SpaceX');
+    // The malformed event object has no provider but still counts as an
+    // object entry; only non-object junk is dropped.
+    expect(texts).toContain('1 event');
+  });
+
+  it('shows a Featured badge only when the article is featured', async () => {
+    mockedFetch.mockResolvedValue({ ...ARTICLE, featured: true });
+    const { tree } = await renderScreen();
+    expect(allText(tree)).toContain('Featured');
+  });
+
+  it('does not show a Featured badge for non-featured articles', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const { tree } = await renderScreen();
+    expect(allText(tree)).not.toContain('Featured');
+  });
+
+  it('shows an Updated meta entry when updated_at differs', async () => {
+    mockedFetch.mockResolvedValue({
+      ...ARTICLE,
+      updated_at: '2026-12-05T00:00:00Z',
+    });
+    const { tree } = await renderScreen();
+    const texts = allText(tree);
+    expect(texts.some(t => t.startsWith('Updated '))).toBe(true);
+  });
+
+  it('collapses long summaries behind Read more / Show less', async () => {
+    const longSummary = 'word '.repeat(200).trim();
+    mockedFetch.mockResolvedValue({ ...ARTICLE, summary: longSummary });
+    const { tree } = await renderScreen();
+
+    // Collapsed by default: the toggle is offered.
+    pressButton(tree, 'Read more of the summary');
+    await act(async () => {});
+    pressButton(tree, 'Show less of the summary');
+    await act(async () => {});
+    expect(allText(tree)).toContain('Read more');
+  });
+
+  it('prompts readers to the source when the summary is very short', async () => {
+    mockedFetch.mockResolvedValue({ ...ARTICLE, summary: 'Brief note.' });
+    const { tree } = await renderScreen();
+    expect(allText(tree)).toContain(
+      'This story is brief — the full article is on Space Daily.',
+    );
+    // No Read more toggle for a short summary.
+    expect(
+      tree.root.findAll(
+        n => n.props.accessibilityLabel === 'Read more of the summary',
+      ),
+    ).toHaveLength(0);
+  });
+
+  it('shares the article title and URL via the native Share API', async () => {
+    mockedFetch.mockResolvedValue(ARTICLE);
+    const shareSpy = jest
+      .spyOn(require('react-native').Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction' } as never);
+    const { tree } = await renderScreen();
+
+    pressButton(tree, 'Share article');
+    await act(async () => {});
+
+    expect(shareSpy).toHaveBeenCalledWith({
+      title: 'Test Launch Article',
+      message: 'Test Launch Article\nhttps://example.com/7',
+    });
+    shareSpy.mockRestore();
+  });
+
+  it('shows an inline error for an invalid URL instead of sharing', async () => {
+    mockedFetch.mockResolvedValue({ ...ARTICLE, url: 'notaurl' });
+    const shareSpy = jest
+      .spyOn(require('react-native').Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction' } as never);
+    const { tree } = await renderScreen();
+
+    pressButton(tree, 'Share article');
+    await act(async () => {});
+
+    expect(shareSpy).not.toHaveBeenCalled();
+    expect(allText(tree)).toContain('This article link is unavailable.');
+    shareSpy.mockRestore();
+  });
+
   it('shows an inline error when the external link cannot be opened', async () => {
     mockedFetch.mockResolvedValue(ARTICLE);
     const openURL = jest

@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
 import { Card } from '../../../components/ui/Card';
 import { ArticleImage } from './ArticleImage';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -14,6 +13,8 @@ import {
 } from '../../../theme/tokens/typography';
 import type { Article } from '../types';
 import { cleanSummary, formatPublishedDate } from '../articleFormat';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 export interface ArticleCardProps {
   article: Article;
@@ -23,6 +24,8 @@ export interface ArticleCardProps {
 }
 
 export function ArticleCard({ article, onPress, favorite }: ArticleCardProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Card onPress={onPress} padding={0} style={styles.card}>
       <View style={styles.imageWrap}>
@@ -63,7 +66,8 @@ export function ArticleCard({ article, onPress, favorite }: ArticleCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   card: {
     overflow: 'hidden',
     // Replaces the FlatList contentContainer `gap`, which caused layout

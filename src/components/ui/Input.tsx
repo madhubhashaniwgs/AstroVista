@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 
-import { colors } from '../../theme/tokens/colors';
+import { useThemeColors } from '../../theme/ThemeContext';
 import { radius } from '../../theme/tokens/radius';
 import { spacing } from '../../theme/tokens/spacing';
 import {
@@ -58,6 +58,7 @@ export function Input({
 }: InputProps) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const colors = useThemeColors();
 
   const isEditable = editable && !disabled;
   const showToggle = secureTextEntry;
@@ -69,7 +70,11 @@ export function Input({
 
   return (
     <View style={[styles.wrapper, style]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? (
+        <Text style={[styles.label, { color: colors.text.secondary }]}>
+          {label}
+        </Text>
+      ) : null}
 
       <View>
         <TextInput
@@ -93,7 +98,11 @@ export function Input({
           accessibilityState={{ disabled: !isEditable }}
           style={[
             styles.input,
-            { borderColor: inputBorderColor },
+            {
+              borderColor: inputBorderColor,
+              color: colors.text.primary,
+              backgroundColor: colors.surface.primary,
+            },
             !isEditable && styles.inputDisabled,
             showToggle && styles.inputWithToggle,
           ]}
@@ -121,7 +130,9 @@ export function Input({
         ) : null}
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text style={[styles.error, { color: colors.error.main }]}>{error}</Text>
+      ) : null}
     </View>
   );
 }
@@ -135,7 +146,6 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.medium,
     lineHeight: lineHeights.sm,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.secondary,
     marginBottom: spacing[1],
   },
   input: {
@@ -148,8 +158,6 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.md,
     letterSpacing: letterSpacing.normal,
-    color: colors.text.primary,
-    backgroundColor: colors.surface.primary,
   },
   inputDisabled: {
     opacity: 0.5,
@@ -173,7 +181,6 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     fontWeight: fontWeights.regular,
     lineHeight: lineHeights.xs,
-    color: colors.error.main,
     marginTop: spacing[1],
   },
 });

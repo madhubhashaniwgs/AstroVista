@@ -44,6 +44,20 @@ describe('CategoryChip', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('extends the touch target to at least 48dp vertically via hitSlop', () => {
+    const tree = render(
+      <CategoryChip label="Space" onPress={jest.fn()} />,
+    );
+    const chip = findChip(tree, 'Space');
+    // 36px visual height + 6px top + 6px bottom = 48dp tappable height.
+    expect(chip.props.hitSlop).toEqual({
+      top: 6,
+      bottom: 6,
+      left: 0,
+      right: 0,
+    });
+  });
+
   it('does not fire onPress when disabled', () => {
     const onPress = jest.fn();
     const tree = render(

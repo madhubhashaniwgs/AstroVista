@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useMemo, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -21,8 +21,6 @@ import type {
 } from '../../../app/navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store/hooks';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { LoadingState } from '../../../components/ui/LoadingState';
-import { colors } from '../../../theme/tokens/colors';
 import { spacing } from '../../../theme/tokens/spacing';
 import {
   fontSizes,
@@ -40,6 +38,13 @@ import { ArticleCard } from '../components/ArticleCard';
 import { CompactArticleCard } from '../components/CompactArticleCard';
 import { FeaturedArticleCard } from '../components/FeaturedArticleCard';
 import { SectionHeader } from '../../../components/ui/SectionHeader';
+import { SearchBar } from '../../../components/ui/SearchBar';
+import { articleMatchesQuery } from '../../../components/ui/searchUtils';
+import { nextRailOffset } from '../../../components/ui/railScroll';
+
+// Re-exported for existing tests; the implementation lives in railScroll.
+export { nextRailOffset };
+import { filterSpaceRelevantArticles } from '../articleRelevance';
 import { CategoryChip } from '../../../components/ui/CategoryChip';
 import {
   CATEGORY_LABELS,
@@ -50,6 +55,8 @@ import {
   type ArticleCategory,
 } from '../articleCategories';
 import FavouriteButton from '../../favourites/components/FavouriteButton';
+import { useThemeColors } from '../../../theme/ThemeContext';
+import type { Colors } from '../../../theme/tokens/colors';
 
 interface ArticleRowProps {
   article: Article;
@@ -95,21 +102,6 @@ interface TrendingRailProps {
   onArticlePress: (itemId: number) => void;
 }
 
-const RAIL_CARD_STEP = 272; // CompactArticleCard width (260) + margin (12)
-
-/**
- * Computes the target scroll offset for a rail arrow press. Pure so the
- * boundary/step behaviour is unit-testable without a native ScrollView.
- */
-export function nextRailOffset(
-  currentX: number,
-  direction: 1 | -1,
-  maxX: number,
-): number {
-  const next = currentX + direction * RAIL_CARD_STEP;
-  return Math.min(Math.max(0, next), Math.max(0, maxX));
-}
-
 // Horizontal ScrollView rather than a nested FlatList: the rail is a
 // fixed-size snapshot, so plain views avoid a second virtualized list
 // inside the feed's FlatList cell. Arrow controls + a progress indicator
@@ -118,6 +110,8 @@ const TrendingRail = React.memo(function TrendingRailComponent({
   articles,
   onArticlePress,
 }: TrendingRailProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(
     null,
   );
@@ -318,6 +312,10 @@ export function pickFeaturedArticle(
 
 /** Number of newest non-featured articles shown in the trending rail. */
 const TRENDING_COUNT = 8;
+// Minimum relevant articles before auto-paging resumes; low enough that
+// a normal page never triggers it, high enough that a lesson-heavy page
+// doesn't leave the feed looking empty.
+const MIN_VISIBLE_ARTICLES = 4;
 
 type FeedRow =
   | { key: string; kind: 'featured'; article: Article }
@@ -375,12 +373,18 @@ function buildFeedRows(
 interface FeedHeaderProps {
   selectedCategory: ArticleCategory;
   onSelectCategory: (category: ArticleCategory) => void;
+  searchQuery: string;
+  onSearchChange: (text: string) => void;
 }
 
 function FeedHeader({
   selectedCategory,
   onSelectCategory,
+  searchQuery,
+  onSearchChange,
 }: FeedHeaderProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View>
       <WelcomeHeader />
@@ -398,11 +402,21 @@ function FeedHeader({
           />
         ))}
       </ScrollView>
+      <View style={styles.searchWrap}>
+        <SearchBar
+          value={searchQuery}
+          onChangeText={onSearchChange}
+          placeholder="Search articles"
+          accessibilityLabel="Search articles"
+        />
+      </View>
     </View>
   );
 }
 
 function WelcomeHeader() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.welcome}>
       <View style={styles.welcomeIcon}>
@@ -424,6 +438,8 @@ type HomeFeedScreenProps = CompositeScreenProps<
 >;
 
 export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
+  const colors = useThemeColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const {
@@ -438,6 +454,7 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
 
   const [selectedCategory, setSelectedCategory] =
     useState<ArticleCategory>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   // Random featured pick — state only, so it stays stable across
   // re-renders/scrolls; Math.random never runs during render.
   const [featuredId, setFeaturedId] = useState<number | null>(null);
@@ -456,10 +473,53 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   // Filtering is a pure client-side view over the accumulated articles —
   // pagination state (nextOffset, hasMore) is untouched, so switching
   // categories never resets or corrupts the feed.
-  const visibleArticles = React.useMemo(
-    () => filterArticlesByCategory(articles, selectedCategory),
-    [articles, selectedCategory],
+  // Relevance filter is also a pure view — the raw `articles` array in
+  // Redux keeps every API result; excluded lesson content never mutates
+  // pagination state (nextOffset, hasMore).
+  const relevantArticles = React.useMemo(
+    () => filterSpaceRelevantArticles(articles),
+    [articles],
   );
+
+  const visibleArticles = React.useMemo(
+    () =>
+      filterArticlesByCategory(relevantArticles, selectedCategory).filter(a =>
+        articleMatchesQuery(a, searchQuery),
+      ),
+    [relevantArticles, selectedCategory, searchQuery],
+  );
+
+  // If relevance filtering leaves the feed too thin, keep paging through
+  // the API until enough eligible articles exist. Dedup and offsets are
+  // handled inside fetchNextPage, so this can't double-fetch or corrupt
+  // pagination.
+  React.useEffect(() => {
+    if (
+      relevantArticles.length < MIN_VISIBLE_ARTICLES &&
+      hasMore &&
+      paginationStatus === 'idle' &&
+      !isRefreshing &&
+      status === 'succeeded'
+    ) {
+      dispatch(fetchNextPage());
+    }
+  }, [
+    relevantArticles.length,
+    hasMore,
+    paginationStatus,
+    isRefreshing,
+    status,
+    dispatch,
+  ]);
+
+  // True while the relevance filter is thin and more API pages are
+  // expected — keeps the footer spinner continuous across sequential
+  // auto-fetches instead of blinking at every page boundary.
+  const autoPaging =
+    status === 'succeeded' &&
+    hasMore &&
+    !isRefreshing &&
+    relevantArticles.length < MIN_VISIBLE_ARTICLES;
 
   const feedRows = React.useMemo(() => {
     if (visibleArticles.length === 0) {
@@ -525,14 +585,24 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
               <SectionHeader title={item.title} />
             </View>
           );
-        case 'empty-category':
+        case 'empty-category': {
+          const isSearching = searchQuery.trim().length > 0;
           return (
             <EmptyState
-              title="No articles in this category"
-              message="Try another category or check back after the next page loads."
+              title={
+                isSearching
+                  ? 'No articles match your search'
+                  : 'No articles in this category'
+              }
+              message={
+                isSearching
+                  ? 'Try a different search or category.'
+                  : 'Try another category or check back after the next page loads.'
+              }
               style={styles.emptyCategory}
             />
           );
+        }
         default:
           return (
             <ArticleRow
@@ -542,15 +612,40 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           );
       }
     },
-    [handleArticlePress],
+    [handleArticlePress, styles, searchQuery],
   );
 
   const keyExtractor = useCallback((item: FeedRow) => item.key, []);
 
-  if (status === 'loading' || status === 'idle') {
+  // While auto-paging is still filling an empty Latest Discoveries feed
+  // (first page(s) contained only filtered-out content), keep the
+  // centered loader mounted instead of flashing the empty-category
+  // EmptyState — the footer spinner only exists once the list renders,
+  // so without this the indicator appears to blink between the two.
+  const latestDiscoveriesLoading = autoPaging && visibleArticles.length === 0;
+
+  if (
+    status === 'loading' ||
+    status === 'idle' ||
+    latestDiscoveriesLoading
+  ) {
+    // Same native indicator as pull-to-refresh: a single continuously
+    // rotating arc on a white disc, theme-accent colored, centered.
     return (
-      <View style={styles.screen}>
-        <LoadingState message="Loading articles..." fullScreen />
+      <View
+        style={[styles.screen, styles.initialLoading]}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Loading articles..."
+      >
+        <View style={styles.initialLoaderDisc}>
+          <ActivityIndicator
+            size={44}
+            color={colors.primary.main}
+          />
+        </View>
+        <Text style={[styles.initialLoadingText, { color: colors.text.secondary }]}>
+          Loading articles...
+        </Text>
       </View>
     );
   }
@@ -598,9 +693,10 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   const renderListFooter = () => (
     <View>
       {error ? <Text style={styles.refreshError}>{error}</Text> : null}
-      {paginationStatus === 'loading' ? (
+      {paginationStatus === 'loading' ||
+      (autoPaging && paginationStatus !== 'failed') ? (
         <ActivityIndicator
-          size="small"
+          size={36}
           color={colors.primary.main}
           style={styles.paginationLoader}
         />
@@ -615,7 +711,16 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           <Text style={styles.paginationErrorText}>
             {paginationError ?? 'Failed to load more articles.'}
           </Text>
-          <Text style={styles.paginationRetry}>Tap to retry</Text>
+          <View style={styles.paginationRetryRow}>
+            <Feather
+              name="refresh-cw"
+              size={14}
+              color={colors.primary.main}
+            />
+            <Text style={styles.paginationRetry} numberOfLines={1}>
+              Tap to retry
+            </Text>
+          </View>
         </Pressable>
       ) : null}
     </View>
@@ -631,6 +736,8 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
           <FeedHeader
             selectedCategory={selectedCategory}
             onSelectCategory={setSelectedCategory}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
           />
         }
         contentContainerStyle={[
@@ -667,8 +774,11 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
             onRefresh={() => {
               dispatch(refreshHomeFeed());
             }}
-            tintColor={colors.primary.main}
-            colors={[colors.primary.main]}
+            // White circle backdrop with a light-blue spinner, matching
+            // the loading indicators' white-disc treatment.
+            tintColor="#55A9F5"
+            colors={['#55A9F5']}
+            progressBackgroundColor="#FFFFFF"
           />
         }
       />
@@ -676,10 +786,38 @@ export function HomeFeedScreen({ navigation }: HomeFeedScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background.primary,
+  },
+  initialLoading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initialLoaderDisc: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(15, 23, 42, 0.12)',
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  initialLoadingText: {
+    marginTop: spacing[4],
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.regular,
+    lineHeight: lineHeights.md,
+    letterSpacing: letterSpacing.normal,
+    textAlign: 'center',
   },
   flex: {
     flex: 1,
@@ -719,6 +857,11 @@ const styles = StyleSheet.create({
     lineHeight: lineHeights.sm,
     letterSpacing: letterSpacing.normal,
     color: colors.text.tertiary,
+  },
+  searchWrap: {
+    marginTop: spacing[3],
+    // Breathing room between the search field and the first feed card.
+    marginBottom: spacing[4],
   },
   chipRow: {
     gap: spacing[2],
@@ -794,6 +937,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing[3],
   },
   paginationLoader: {
+    alignSelf: 'center',
     paddingVertical: spacing[4],
   },
   paginationError: {
@@ -808,6 +952,14 @@ const styles = StyleSheet.create({
     color: colors.error.main,
     textAlign: 'center',
   },
+  paginationRetryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing[1],
+    marginTop: spacing[3],
+    paddingHorizontal: spacing[4],
+  },
   paginationRetry: {
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
@@ -815,6 +967,6 @@ const styles = StyleSheet.create({
     letterSpacing: letterSpacing.normal,
     color: colors.primary.main,
     textAlign: 'center',
-    marginTop: spacing[3],
+    flexShrink: 0,
   },
 });
